@@ -70,6 +70,7 @@ enum HEVCParameterSets {
             let ofType = units.filter { $0.type == type }.map(\.unit).reduce(into: [[UInt8]]()) { list, unit in
                 if !list.contains(unit) { list.append(unit) }
             }
+            guard ofType.count <= 0xFFFF else { return nil }   // the count is 16 bits; a crafted stream could exceed it
             bytes += [0x80 | type, UInt8(ofType.count >> 8), UInt8(ofType.count & 0xFF)]
             for unit in ofType {
                 guard unit.count <= 0xFFFF else { return nil }

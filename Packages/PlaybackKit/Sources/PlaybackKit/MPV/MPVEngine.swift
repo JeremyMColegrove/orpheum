@@ -76,7 +76,16 @@ public final class MPVEngine: PlayerAdapter {
     private var loading: ResumeOnce<Void>?
     private var seeks: [ResumeOnce<Void>] = []
     private var replies: [UInt64: ResumeOnce<Int32>] = [:]
+    /// Starts at 1: id 0 is for requests whose reply nobody waits for.
     private var nextReplyID: UInt64 = 1
+    /// Bumped by every stop (and so every load): a load that finds it changed was replaced.
+    private var loadID = 0
+    /// Sidecar files downloaded for loads so far (`localSidecars`), deleted on the next stop.
+    private var sidecarFiles: [URL] = []
+    /// Where this engine downloads sidecars; removed with the engine.
+    private let sidecarFolder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("orpheum-mpv-subtitles", isDirectory: true)
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
     private var paused = true
     private var pausedForCache = false
     private var reachedEnd = false
@@ -153,11 +162,11 @@ public final class MPVEngine: PlayerAdapter {
 
     isolated deinit {
         mpv_set_wakeup_callback(mpv.handle, nil, nil)
-        mpv_terminate_destroy(mpv.handle)
         loading?.resume(throwing: PlaybackError.engine("player closed"))
         seeks.forEach { $0.resume() }
         replies.values.forEach { $0.resume(returning: -1) }
         continuation.finish()
+        MPVTeardown.destroy(mpv.handle, layer: metalLayer, sidecars: sidecarFolder)
     }
 
 
@@ -165,7 +174,13 @@ public final class MPVEngine: PlayerAdapter {
 
     public func load(_ source: PlayerSource, startAt: TimeInterval) async throws {
         stop()
+        let load = loadID
         state = .loading
+        // `stop` only queues its requests; mpv runs a synchronous call (the `loadfile` below) at
+        // once, ahead of anything queued, so the queued stop would end the new file. Waiting for
+        // a queued command's reply waits for everything queued before it too.
+        _ = await commandAsync(["stop"])
+        guard loadID == load else { throw CancellationError() }   // stopped or replaced meanwhile
         #if os(tvOS)
         // mpv outputs the plan's signal (never Dolby Vision): a stand-in format carries it.
         displayCriteria = DisplayCriteriaRequest.make(source.plan?.display, format: nil, frameRate: nil)
@@ -188,7 +203,7 @@ public final class MPVEngine: PlayerAdapter {
             loading = nil
         } catch let error as PlaybackError {
             loading = nil
-            mpv.command(["stop"])
+            mpv.commandAsync(["stop"], id: 0)
             state = .failed(error)
             Self.logger.error("Load failed: \(String(describing: error), privacy: .public)")
             throw error
@@ -196,11 +211,15 @@ public final class MPVEngine: PlayerAdapter {
         duration = mpv.double("duration")
         if let duration { continuation.yield(.duration(duration)) }
 
-        // Sidecars, added without selecting them ("auto" would pick one).
+        // Sidecars, added without selecting them ("auto" would pick one). Downloaded here first:
+        // mpv fetching a URL itself does it on its core thread, and every call the app makes to
+        // mpv waits for that thread, so a slow subtitle download froze the whole app.
         var sidecarIDs: [String: TrackID] = [:]
-        for sidecar in source.sidecarSubtitles {
-            let location = sidecar.url.isFileURL ? sidecar.url.path : sidecar.url.absoluteString
+        let local = await localSidecars(source.sidecarSubtitles)
+        guard loadID == load else { throw CancellationError() }   // stopped or replaced meanwhile
+        for (sidecar, location) in local {
             let status = await commandAsync(["sub-add", location, "auto", sidecar.title ?? sidecar.format, sidecar.language ?? ""])
+            guard loadID == load else { throw CancellationError() }
             if status < 0 {
                 Self.logger.error("Couldn't add a sidecar subtitle: \(MPVClient.errorString(status), privacy: .public)")
             } else {
@@ -223,6 +242,63 @@ public final class MPVEngine: PlayerAdapter {
             ? CGSize(width: display.width, height: (display.width / aspect).rounded())
             : CGSize(width: (display.height * aspect).rounded(), height: display.height)
         layer.setFixedSize(size)
+    }
+
+    /// Downloads the sidecars (all at once, each within `SidecarLoader.downloadDeadline`) into
+    /// `sidecarFolder` and returns each with the path mpv should read; local files are used where
+    /// they are. One that can't be downloaded is left out (logged), as mpv's own failure was.
+    private func localSidecars(_ sidecars: [SidecarSubtitle]) async -> [(SidecarSubtitle, String)] {
+        guard !sidecars.isEmpty else { return [] }
+        let folder = sidecarFolder
+        let results = await withTaskGroup(of: (Int, Result<String, any Error>).self) { group in
+            for (index, sidecar) in sidecars.enumerated() {
+                let url = sidecar.url, format = sidecar.format
+                group.addTask {
+                    if url.isFileURL { return (index, .success(url.path)) }
+                    do {
+                        let data = try await SidecarLoader.download(url, session: .shared)
+                        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                        let file = folder.appendingPathComponent("\(index)-\(UUID().uuidString).\(Self.fileExtension(for: format))")
+                        try data.write(to: file, options: .atomic)
+                        return (index, .success(file.path))
+                    } catch {
+                        return (index, .failure(error))
+                    }
+                }
+            }
+            var results: [(Int, Result<String, any Error>)] = []
+            for await result in group { results.append(result) }
+            return results.sorted { $0.0 < $1.0 }
+        }
+        return results.compactMap { index, result in
+            switch result {
+            case let .success(path):
+                if !sidecars[index].url.isFileURL { sidecarFiles.append(URL(fileURLWithPath: path)) }
+                return (sidecars[index], path)
+            case let .failure(error):
+                Self.logger.error("Couldn't download a sidecar subtitle: \(String(describing: error), privacy: .public)")
+                return nil
+            }
+        }
+    }
+
+    /// A file extension mpv recognises for a sidecar format ("srt", "ass", "vtt"…).
+    nonisolated static func fileExtension(for format: String) -> String {
+        let letters = format.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        switch letters {
+        case "": return "srt"
+        case "subrip": return "srt"
+        case "webvtt": return "vtt"
+        default: return String(letters.prefix(8))
+        }
+    }
+
+    /// Deletes the files downloaded so far (not the folder: a load starting now downloads into it).
+    private func removeSidecarFiles() {
+        let files = sidecarFiles
+        sidecarFiles = []
+        guard !files.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async { files.forEach { try? FileManager.default.removeItem(at: $0) } }
     }
 
     private func readTracks(sidecars: [String: TrackID]) {
@@ -329,9 +405,14 @@ public final class MPVEngine: PlayerAdapter {
     }
 
     public func stop() {
-        mpv.command(["stop"])
-        mpv.setProperty("mute", flag: false)
-        mpv.setProperty("speed", double: 1)
+        loadID += 1
+        // Without waiting for mpv's core: stopping can take it a while (closing the network
+        // stream, retiring the video output), and the main thread waiting meanwhile froze the
+        // app on Back. mpv runs these in order, before anything asked of it later.
+        mpv.commandAsync(["stop"], id: 0)
+        mpv.setPropertyAsync("mute", flag: false)
+        mpv.setPropertyAsync("speed", double: 1)
+        removeSidecarFiles()
         #if os(tvOS)
         displayCriteria = nil
         #endif
@@ -597,5 +678,30 @@ private final class MPVMetalLayer: CAMetalLayer {
     override var contentsScale: CGFloat {
         get { super.contentsScale }
         set { if !locksGeometry { super.contentsScale = newValue } }
+    }
+}
+
+/// Destroys an mpv instance off the main thread. `mpv_terminate_destroy` waits for mpv's threads
+/// to end: the core closing its network stream, and the video output retiring its MoltenVK
+/// swapchain, which waits on Core Animation (the main thread) for frames to finish presenting.
+/// Called on the main thread, that wait could block the app for the length of a network timeout,
+/// or for good: the frozen, grey player screen on Back (2026-12). The layer mpv draws into is
+/// kept alive until it is done, and released on the main thread.
+private enum MPVTeardown {
+    private static let queue = DispatchQueue(label: "app.orpheum.mpv.teardown", qos: .utility)
+
+    /// The pieces handed to the teardown queue: used there only after the engine is gone.
+    private struct Leftovers: @unchecked Sendable {
+        let handle: OpaquePointer
+        let layer: CAMetalLayer?
+    }
+
+    static func destroy(_ handle: OpaquePointer, layer: CAMetalLayer?, sidecars: URL) {
+        let leftovers = Leftovers(handle: handle, layer: layer)
+        queue.async {
+            mpv_terminate_destroy(leftovers.handle)
+            try? FileManager.default.removeItem(at: sidecars)
+            DispatchQueue.main.async { _ = leftovers.layer }
+        }
     }
 }

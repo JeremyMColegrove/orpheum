@@ -42,9 +42,15 @@ struct MusicHomeScreen: View {
                         }
                         if model.rows.isEmpty { PlaylistShelf() }
                         if model.rows.isEmpty && model.featured.isEmpty && library.playlists.recent.isEmpty {
-                            StatusPanel(systemImage: "music.note", title: "Nothing Here Yet",
-                                        message: "Your music appears here once your libraries have synced.")
-                                .frame(height: 360)
+                            if let error = model.loadError {
+                                // A read failed: say so, rather than "nothing synced yet".
+                                ErrorPanel(error) { Task { await model.reload() } }
+                                    .frame(height: 360)
+                            } else {
+                                StatusPanel(systemImage: "music.note", title: "Nothing Here Yet",
+                                            message: "Your music appears here once your libraries have synced.")
+                                    .frame(height: 360)
+                            }
                         }
                     }
                 }
@@ -390,8 +396,16 @@ private struct MixTile: View {
         let model = library.musicHome
         let music: MusicPlayer = library.music
         Task {
-            let songs = await model.songs(of: mix)
-            music.play(songs, startingAt: nil, shuffled: true)
+            do {
+                let songs = try await model.songs(of: mix)
+                guard !songs.isEmpty else {
+                    return library.showAlert(AlertContent(title: "Nothing to Play", message: "This mix has no songs right now.", code: "MU-EMPTY"))
+                }
+                music.play(songs, startingAt: nil, shuffled: true)
+            } catch {
+                ErrorReporter.shared.record(error, context: "MusicHome.playMix", shown: true)
+                library.showAlert(.forError(error)) { play() }
+            }
         }
     }
 }

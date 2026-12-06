@@ -383,6 +383,7 @@ private struct CoverPicker: View {
     let session: PlaylistEditSession
     let size: CGFloat
     @State private var photo: PhotosPickerItem?
+    @State private var photoError: AlertContent?
     @Environment(\.metrics) private var metrics
 
     var body: some View {
@@ -396,11 +397,28 @@ private struct CoverPicker: View {
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let jpeg = PlaylistImage.jpeg(from: data) {
+                defer { photo = nil }   // the same photo can be chosen again
+                do {
+                    // nil: the photo has no image data Orpheum can take (e.g. not downloaded yet).
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        return photoError = Self.unusable("PH-NODATA")
+                    }
+                    guard let jpeg = PlaylistImage.jpeg(from: data) else { return photoError = Self.unusable("PH-DECODE") }
                     session.image = jpeg
+                } catch is CancellationError {
+                } catch {
+                    ErrorReporter.shared.record(error, context: "Playlist.photo", shown: true)
+                    photoError = Self.unusable(AlertContent.errorCode(for: error))
                 }
             }
         }
+        .errorAlert($photoError)
+    }
+
+    private static func unusable(_ code: String) -> AlertContent {
+        AlertContent(title: "Couldn't Use This Photo",
+                     message: "This photo couldn't be loaded. If it's in iCloud, wait for it to download, or choose another.",
+                     code: code)
     }
 }
 

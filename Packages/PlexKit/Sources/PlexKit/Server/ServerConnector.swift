@@ -34,29 +34,32 @@ struct ServerConnector: Sendable {
     }
 
     private enum Event: Sendable {
-        case probed(ServerConnection?)
+        case probed(Result<ServerConnection, MediaError>)
         case graceOver
     }
 
     func connect(to server: MediaServer) async throws -> ServerConnection {
         let candidates = server.connections.filter { allowInsecure || !$0.isInsecure }
-        let reachable = await withTaskGroup(of: Event.self) { group -> [ServerConnection] in
+        let (reachable, failures) = await withTaskGroup(of: Event.self) { group -> ([ServerConnection], [MediaError]) in
             for connection in candidates {
                 group.addTask { .probed(await probe(connection, of: server)) }
             }
             var pending = candidates.count
             var results: [ServerConnection] = []
+            var failures: [MediaError] = []
             var graceStarted = false
             defer { group.cancelAll() }
             while pending > 0, let event = await group.next() {
                 switch event {
                 case .graceOver:
-                    return results
-                case let .probed(result):
+                    return (results, failures)
+                case let .probed(.failure(error)):
                     pending -= 1
-                    guard let result else { continue }
+                    failures.append(error)
+                case let .probed(.success(result)):
+                    pending -= 1
                     // Nothing beats a working local connection.
-                    if result.kind == .local { return [result] }
+                    if result.kind == .local { return ([result], failures) }
                     results.append(result)
                     if result.kind == .remote, !graceStarted {
                         graceStarted = true
@@ -67,13 +70,17 @@ struct ServerConnector: Sendable {
                     }
                 }
             }
-            return results
+            return (results, failures)
         }
         // Cancelled by the caller: say so, rather than blaming the server.
         try Task.checkCancellation()
         guard let best = Self.best(of: reachable) else {
-            Self.logger.info("No reachable connection (\(candidates.count) of \(server.connections.count) tried)")
-            throw MediaError.serverUnreachable
+            let error = Self.unreachable(failures)
+            Self.logger.info("""
+                No reachable connection (\(candidates.count) of \(server.connections.count) tried): \
+                \(failures.map(\.diagnosticCode).joined(separator: ","), privacy: .public) → \(error.diagnosticCode, privacy: .public)
+                """)
+            throw error
         }
         Self.logger.debug("Connected via \(String(describing: best.kind), privacy: .public) in \(best.latency, privacy: .public)")
         return best
@@ -84,18 +91,30 @@ struct ServerConnector: Sendable {
         candidates.min { ($0.kind, $0.latency) < ($1.kind, $1.latency) }
     }
 
-    func probe(_ connection: MediaServer.Connection, of server: MediaServer) async -> ServerConnection? {
+    /// Why no connection worked, as precisely as every attempt agrees on. When every address
+    /// failed the same way (all offline, all timed out, all TLS) that's the cause the user can act
+    /// on; mixed or other failures stay `serverUnreachable`. No candidates at all (only insecure
+    /// ones, skipped) is also unreachable.
+    static func unreachable(_ failures: [MediaError]) -> MediaError {
+        guard let first = failures.first, first.isConnectivity, failures.allSatisfy({ $0 == first }) else {
+            return .serverUnreachable
+        }
+        return first
+    }
+
+    func probe(_ connection: MediaServer.Connection, of server: MediaServer) async -> Result<ServerConnection, MediaError> {
         let http = PlexHTTPClient(session: session, client: client)
         let request = PlexRequest(baseURL: connection.uri, path: "identity", timeout: timeout)
         let clock = ContinuousClock()
         let start = clock.now
         do {
             let identity = try await http.decode(ContainerResponse<IdentityDTO>.self, from: request, using: JSONDecoder())
-            guard identity.MediaContainer.machineIdentifier == server.id else { return nil }
+            // Another server answered at this address (a reused LAN address): not ours to use.
+            guard identity.MediaContainer.machineIdentifier == server.id else { return .failure(.serverUnreachable) }
             let kind: ServerConnection.Kind = connection.relay ? .relay : connection.local ? .local : .remote
-            return ServerConnection(server: server, baseURL: connection.uri, kind: kind, latency: clock.now - start)
+            return .success(ServerConnection(server: server, baseURL: connection.uri, kind: kind, latency: clock.now - start))
         } catch {
-            return nil
+            return .failure(error as? MediaError ?? .serverUnreachable)
         }
     }
 }

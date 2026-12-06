@@ -15,6 +15,8 @@ import os
 final class ReadAheadCache: NSObject, @unchecked Sendable {
     enum CacheError: Error, Equatable {
         case network(String)
+        /// The cache file couldn't be written (usually: the device is out of space).
+        case diskWrite(String)
         case stopped
     }
 
@@ -243,17 +245,19 @@ final class ReadAheadCache: NSObject, @unchecked Sendable {
         }
     }
 
-    private func write(_ data: Data, at offset: Int64) {
-        data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
+    /// Writes `data` into the ring; nil when all of it went in, else why not (errno's text).
+    private func write(_ data: Data, at offset: Int64) -> String? {
+        data.withUnsafeBytes { raw -> String? in
+            guard let base = raw.baseAddress else { return nil }
             var done = 0
             while done < data.count {
                 let ring = Int((offset + Int64(done)) % Int64(capacity))
                 let chunk = min(data.count - done, capacity - ring)
                 let result = pwrite(fd, base + done, chunk, off_t(ring))
-                guard result > 0 else { return }
+                guard result > 0 else { return result < 0 ? String(cString: strerror(errno)) : "nothing written" }
                 done += result
             }
+            return nil
         }
     }
 
@@ -356,7 +360,17 @@ extension ReadAheadCache: URLSessionDataDelegate {
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         condition.withLock {
             guard dataTask.taskDescription == String(generation), !stopped else { return }
-            write(data, at: windowEnd)
+            // A failed write must not move the window on: the reader would get whatever stale bytes
+            // were in the ring there. Stop instead; playback fails and can be tried again.
+            if let problem = write(data, at: windowEnd) {
+                Self.logger.error("Read-ahead cache write failed: \(problem, privacy: .public)")
+                if failure == nil { failure = .diskWrite(problem) }
+                task?.cancel()
+                task = nil
+                generation += 1
+                condition.broadcast()
+                return
+            }
             windowEnd += Int64(data.count)
             windowStart = max(windowStart, windowEnd - Int64(capacity))
             lastProgress = Date()

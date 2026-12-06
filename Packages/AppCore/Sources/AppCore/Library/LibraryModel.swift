@@ -70,6 +70,20 @@ public final class LibraryModel {
     public private(set) var playlists: PlaylistsModel!
     /// An error for the UI to show as an alert.
     public var alert: AlertContent?
+    /// What the alert's retry button does, for the alert it was shown with (`showAlert`).
+    private var alertRetry: (alertID: UUID, action: @MainActor () -> Void)?
+
+    /// Shows `content`; with `retry`, its retry button (`AlertContent.retryTitle`) runs it.
+    public func showAlert(_ content: AlertContent, retry: (@MainActor () -> Void)? = nil) {
+        alert = content
+        alertRetry = retry.map { (content.id, $0) }
+    }
+
+    /// The retry for the alert showing now; nil when it has none (no retry button then).
+    public var alertRetryAction: (@MainActor () -> Void)? {
+        guard let alertRetry, let alert, alertRetry.alertID == alert.id else { return nil }
+        return alertRetry.action
+    }
 
     public let sync: SyncCoordinator
     public let store: LibraryStore
@@ -127,7 +141,9 @@ public final class LibraryModel {
             leaves: { [weak self] item in
                 switch item.type {
                 case .track, .movie, .episode: [item]
-                case .album, .artist: await self?.music.tracks(of: item) ?? []
+                // Only for showing what an add will hold; the server is sent the album or artist
+                // itself, so a failure here costs only the preview.
+                case .album, .artist: (try? await self?.music.tracks(of: item)) ?? []
                 default: []
                 }
             },
@@ -191,7 +207,12 @@ public final class LibraryModel {
         for gone in cached.subtracting(ids) {
             sync.forget(gone)
             backends[gone] = nil
-            try? await store.removeServer(gone)
+            do {
+                try await store.removeServer(gone)
+            } catch {
+                // Its titles stay in the cache until the next launch tries again.
+                ErrorReporter.shared.record(error, context: "Library.removeServer")
+            }
         }
 
         mediaServers = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -262,7 +283,11 @@ public final class LibraryModel {
         do {
             try await store.erase()
         } catch {
-            alert = AlertContent(title: "Couldn't Clear the Cache", message: "Please try again.")
+            ErrorReporter.shared.record(error, context: "Library.rebuildCache", shown: true)
+            showAlert(AlertContent(title: "Couldn't Clear the Cache", message: "Please try again.", retryTitle: "Try Again",
+                                   code: UserMessage.code(for: error))) { [weak self] in
+                Task { await self?.rebuildCache() }
+            }
             return
         }
         cacheChanged()
@@ -425,11 +450,9 @@ public final class LibraryModel {
 
     static func problem(for error: Error) -> ConnectionProblem {
         if error is URLError { return .unreachable }
-        switch error as? MediaError {
-        case .remoteStreamingNotAllowed: return .remoteStreamingNotAllowed
-        case .serverUnreachable: return .unreachable
-        default: return .other
-        }
+        guard let error = error as? MediaError else { return .other }
+        if error == .remoteStreamingNotAllowed { return .remoteStreamingNotAllowed }
+        return error.isConnectivity ? .unreachable : .other
     }
 
     private func setStatus(_ status: Status, for serverID: String) {

@@ -13,5 +13,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- The CloudKit container for error reports (CloudKitReportSender); empty in builds without
+	     the iCloud entitlement, which then send nothing. -->
+	<key>OrpheumDiagnosticsContainer</key>
+	<string>$(ORPHEUM_DIAGNOSTICS_CONTAINER)</string>
 </dict>
 </plist>

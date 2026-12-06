@@ -302,8 +302,9 @@ struct PlexServerAPI: MediaServerBackend {
                 URLQueryItem(name: "ratingKey", value: progress.item.key),
                 URLQueryItem(name: "key", value: "/library/metadata/\(progress.item.key)"),
                 URLQueryItem(name: "state", value: progress.state.rawValue),
-                URLQueryItem(name: "time", value: String(Int((progress.position * 1000).rounded()))),
-                URLQueryItem(name: "duration", value: String(Int((progress.duration * 1000).rounded()))),
+                // Clamped: an engine can report NaN (an invalid CMTime), which `Int(_:)` traps on.
+                URLQueryItem(name: "time", value: String(max(0, SafeMath.clampedInt(progress.position * 1000)))),
+                URLQueryItem(name: "duration", value: String(max(0, SafeMath.clampedInt(progress.duration * 1000)))),
             ])
         }
 

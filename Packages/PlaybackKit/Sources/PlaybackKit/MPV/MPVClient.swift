@@ -50,7 +50,20 @@ struct MPVClient {
         mpv_observe_property(handle, 0, name, format)
     }
 
-    /// Runs a command without waiting. Returns the libmpv status.
+    /// Sets a property without waiting for mpv's core (its reply comes as an event, ignored with
+    /// id 0). Use where the core may be busy and the caller is the main thread.
+    func setPropertyAsync(_ name: String, flag: Bool) {
+        var value: Int32 = flag ? 1 : 0
+        mpv_set_property_async(handle, 0, name, MPV_FORMAT_FLAG, &value)
+    }
+
+    func setPropertyAsync(_ name: String, double value: Double) {
+        var value = value
+        mpv_set_property_async(handle, 0, name, MPV_FORMAT_DOUBLE, &value)
+    }
+
+    /// Runs a command and waits for mpv's core to finish it (it blocks the calling thread while
+    /// the core is busy). Returns the libmpv status.
     @discardableResult
     func command(_ args: [String]) -> Int32 {
         withCStrings(args) { mpv_command(handle, $0) }

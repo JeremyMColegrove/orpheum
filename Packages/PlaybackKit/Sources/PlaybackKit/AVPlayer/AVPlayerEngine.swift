@@ -103,6 +103,13 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
         return time.isNumeric ? time.seconds : nil
     }
 
+    /// `time` in seconds, or nil when AVFoundation has no valid time (it reports NaN then).
+    nonisolated static func finiteSeconds(_ time: CMTime) -> TimeInterval? {
+        guard time.isNumeric else { return nil }
+        let seconds = time.seconds
+        return seconds.isFinite ? seconds : nil
+    }
+
     /// From the playing video track (a server conversion's HLS has no asset tracks to ask).
     public var frameDuration: TimeInterval? {
         guard let track = item?.tracks.first(where: { $0.assetTrack?.mediaType == .video }) else { return nil }
@@ -155,6 +162,9 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
     private var audioOptions: [TrackID: AVMediaSelectionOption] = [:]
     private var legibleOptions: [TrackID: AVMediaSelectionOption] = [:]
     private var sidecars: [TrackID: SidecarSubtitle] = [:]
+    /// Bumped by every subtitle selection: a sidecar that finishes downloading after a newer
+    /// selection is dropped.
+    private var subtitleSelection = 0
     private var activeTimeline: SubtitleTimeline?
     private var legibleOutput: AVPlayerItemLegibleOutput?
     /// Embedded subtitle changes waiting for their (offset) display time.
@@ -172,7 +182,8 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
         // Track choices are ours (PlaybackSession applies the user's), not the system's.
         player.appliesMediaSelectionCriteriaAutomatically = false
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time.seconds) }
+            guard let seconds = AVPlayerEngine.finiteSeconds(time) else { return }
+            MainActor.assumeIsolated { self?.tick(seconds) }
         }
         player.publisher(for: \.timeControlStatus)
             .receive(on: DispatchQueue.main)
@@ -365,7 +376,7 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
     public func pause() {
         player.pause()
         // Exactly where it stopped: the periodic time can be a few frames behind the picture.
-        if item != nil { currentTime = player.currentTime().seconds }
+        if item != nil, let now = Self.finiteSeconds(player.currentTime()) { currentTime = now }
     }
 
     public func seek(to time: TimeInterval) async {
@@ -374,8 +385,11 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
         // 90 kHz, the MPEG clock: 600 can't hold 23.976 fps frame times (1001/24000 s) exactly, so a
         // target on a frame boundary could round onto the frame before.
         let target = CMTime(seconds: max(0, time), preferredTimescale: 90_000)
-        await player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-        currentTime = player.currentTime().seconds
+        let finished = await player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        // An interrupted seek (a newer one replaced it) or an item with no valid time yet leaves
+        // currentTime where it was, rather than NaN, which would reach progress reports.
+        let fallback = max(0, time)
+        currentTime = finished ? Self.finiteSeconds(player.currentTime()) ?? fallback : fallback
         if state == .ended { state = .paused }
         updateSidecarSubtitle()
         continuation.yield(.seeked(currentTime))
@@ -466,6 +480,8 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
 
     public func selectSubtitleTrack(_ id: TrackID?) async throws {
         guard let item else { return }
+        subtitleSelection += 1
+        let selection = subtitleSelection
         cancelScheduledSubtitles()
         currentSubtitle = nil
         activeTimeline = nil
@@ -476,7 +492,10 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
         if let option = legibleOptions[id], let legibleGroup {
             item.select(option, in: legibleGroup)
         } else if let sidecar = sidecars[id] {
-            activeTimeline = try await sidecarLoader.timeline(for: sidecar)
+            let timeline = try await sidecarLoader.timeline(for: sidecar)
+            // A newer selection (or another file) came while it downloaded: that one stands.
+            guard selection == subtitleSelection, self.item === item else { return }
+            activeTimeline = timeline
             updateSidecarSubtitle()
         } else {
             return

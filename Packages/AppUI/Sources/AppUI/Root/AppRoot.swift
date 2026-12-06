@@ -37,7 +37,7 @@ public struct AppRoot: View {
         // their text dark on the white focused background. Dark mode's own text is white anyway.
         .foregroundStyle(Palette.text)
         #endif
-        .errorAlert($model.alert)
+        .errorAlert($model.alert, retry: model.alertRetryAction)
         .sheet(isPresented: $model.showsUserSwitcher) {
             UserSwitcherScreen()
                 .adaptiveMetrics()
@@ -133,7 +133,7 @@ struct SignedInRoot: View {
                 // The logo can't be dismissed; it goes when the switch is done.
                 .interactiveDismissDisabled(library.isSwitchingMode)
                 // The shell can't present an alert while the cover is up: this one shows it instead.
-                .errorAlert($library.alert)
+                .errorAlert($library.alert, retry: library.alertRetryAction)
                 // Save Queue as Playlist from Up Next, and its toast.
                 .playlistPresentation(library, coordinator: playlistCoordinator, isActive: coverPresented)
         }
@@ -147,7 +147,7 @@ struct SignedInRoot: View {
             }
         }
         #endif
-        .errorAlert($library.alert)
+        .errorAlert($library.alert, retry: library.alertRetryAction)
         .environment(library)
         .environment(playlistCoordinator)
         .task {

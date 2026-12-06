@@ -26,11 +26,22 @@ import Testing
         await #expect(throws: MediaError.unauthorized) { try await api.user(token: "invalid") }
     }
 
-    @Test(arguments: [URLError.Code.cannotConnectToHost, .timedOut, .notConnectedToInternet, .cannotFindHost, .secureConnectionFailed])
-    func networkFailuresAreUnreachable(code: URLError.Code) async {
+    /// Network failures say which kind they are, so the alert can say "You're offline" rather than
+    /// "Server Unavailable"; the rest are the server being unreachable.
+    @Test(arguments: [
+        (URLError.Code.cannotConnectToHost, MediaError.serverUnreachable),
+        (.cannotFindHost, .serverUnreachable),
+        (.timedOut, .timedOut),
+        (.notConnectedToInternet, .offline),
+        (.networkConnectionLost, .offline),
+        (.secureConnectionFailed, .secureConnectionFailed),
+        (.serverCertificateUntrusted, .secureConnectionFailed),
+    ])
+    func networkFailuresSayWhichKind(code: URLError.Code, expected: MediaError) async {
         let server = StubServer { _ in .failure(code) }
         let api = PlexAccountAPI(client: PlexFixtures.client, session: server.session, baseURL: server.baseURL)
-        await #expect(throws: MediaError.serverUnreachable) { try await api.createPin() }
+        await #expect(throws: expected) { try await api.createPin() }
+        #expect(expected.isConnectivity)
     }
 
     @Test func malformedBodyIsDecodingError() async {

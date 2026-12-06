@@ -37,13 +37,44 @@ extension PlaybackError {
 
     /// A server conversion that timed out opening: the server is slow to start converting, which
     /// another engine waits on just the same (MPV then showed black for as long again).
-    var isOpenTimeout: Bool { self == .openTimedOut }
+    public var isOpenTimeout: Bool { self == .openTimedOut }
 
     /// Whether another engine might open the file. A network failure would fail there too.
     var allowsEngineFallback: Bool {
         switch self {
         case .cannotOpen, .unsupported, .engine: true
         case .network: false
+        }
+    }
+}
+
+extension PlaybackError: DiagnosticCoded {
+    public var diagnosticCode: String {
+        switch self {
+        case _ where isOpenTimeout: "P-TIMEOUT"
+        case .cannotOpen: "P-OPEN"
+        case .unsupported: "P-UNSUP"
+        case .network: "P-NET"
+        case .engine: "P-ENGINE"
+        }
+    }
+}
+
+extension PlaybackSession.SessionError: DiagnosticCoded {
+    public var diagnosticCode: String {
+        switch self {
+        case .noPlayableVersion: "S-NOVER"
+        case let .playback(error): error.diagnosticCode
+        case let .server(error): error.diagnosticCode
+        }
+    }
+}
+
+extension SubtitleParseError: DiagnosticCoded {
+    public var diagnosticCode: String {
+        switch self {
+        case .unsupportedFormat: "SUB-FORMAT"
+        case .unreadable: "SUB-READ"
         }
     }
 }

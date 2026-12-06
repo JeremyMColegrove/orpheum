@@ -19,6 +19,8 @@ enum Route: Hashable {
     case playlist(PlaylistID)
     /// Listen's Library: one of its sections (Artists, Albums, Songs).
     case musicSection(MusicSection)
+    /// Settings > About > Diagnostics: recent problems and Share Diagnostics.
+    case diagnostics
 }
 
 /// Listen's Library tab: a menu of these, each opening its own page (owner, 2026-12-02: one tab
@@ -404,6 +406,8 @@ struct MainShell: View {
             AcknowledgementsScreen()
         case let .legal(page):
             LegalTextScreen(page: page)
+        case .diagnostics:
+            DiagnosticsScreen()
         case let .playlist(id):
             PlaylistScreen(id: id)
         case let .musicSection(section):

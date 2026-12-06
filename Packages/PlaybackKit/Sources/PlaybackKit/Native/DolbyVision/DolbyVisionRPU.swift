@@ -52,8 +52,11 @@ struct DolbyVisionRPU: Equatable {
         /// Bits in each coefficient's fractional part.
         func coefficientLength() throws -> Int {
             switch coefficientDataType {
-            case 0: Int(coefficientLog2Denom)
-            case 1: 32
+            case 0:
+                // Read before `validate`, so bound it here: a crafted value past Int.max would trap.
+                guard coefficientLog2Denom <= 23 else { throw ParseError.invalid("coefficient_log2_denom \(coefficientLog2Denom)") }
+                return Int(coefficientLog2Denom)
+            case 1: return 32
             default: throw ParseError.invalid("coefficient_data_type \(coefficientDataType)")
             }
         }
@@ -256,8 +259,10 @@ struct DolbyVisionRPU: Equatable {
         mapping.mappingChromaFormat = try reader.ue()
         let blDepth = header.blBitDepth
         for _ in 0..<3 {
-            let count = try reader.ue() + 2
-            guard count <= 9 else { throw ParseError.invalid("num_pivots") }
+            // Checked before adding: `ue()` reaches 2^64-2, and the sum would trap.
+            let pivotsMinus2 = try reader.ue()
+            guard pivotsMinus2 <= 7 else { throw ParseError.invalid("num_pivots") }
+            let count = pivotsMinus2 + 2
             var pivots: [UInt16] = []
             for _ in 0..<count { pivots.append(UInt16(try reader.bits(blDepth))) }
             mapping.curves.append(Curve(pivots: pivots))
@@ -640,7 +645,9 @@ struct BitWriter {
     }
 
     mutating func se(_ value: Int64) {
-        ue(value > 0 ? UInt64(2 * value - 1) : UInt64(-2 * value))
+        // In UInt64, so values near Int64's limits (any parsed `se()` can be) can't overflow. Only
+        // Int64.min could, and `se()` never yields it; it would wrap rather than trap.
+        ue(value > 0 ? UInt64(value) * 2 - 1 : value.magnitude &* 2)
     }
 
     mutating func alignWithZeroes() {

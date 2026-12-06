@@ -1114,8 +1114,9 @@ enum Episode {
         try await waitUntil("the conversion is stopped on the server", timeout: 2) { server.stoppedTranscodes.count == 1 }
     }
 
-    @Test func aConversionOpensWithoutADeadlineTheOriginalWithOne() async throws {
-        // The server can take its time starting a conversion: only an actual error fails it.
+    @Test func aConversionOpensWithALongerDeadlineThanTheOriginal() async throws {
+        // The server can take its time starting a conversion, but not forever: a server that never
+        // answered left the spinner up for good (a subtitle burned into a new conversion, 2026-12).
         let (session, players) = session()
         try await session.start(Episode.detail(), startAt: 300)
         let original = try player(session)
@@ -1124,7 +1125,8 @@ enum Episode {
         try await session.selectQuality(StreamQuality(maxBitrate: 4_000, maxHeight: 720))
         let converted = try #require(players().last?.loaded?.source)
         #expect(converted.isServerConversion)
-        #expect(Timeouts.load(for: converted) == nil)
+        #expect(Timeouts.load(for: converted) == Timeouts.conversionLoad)
+        #expect(Timeouts.conversionLoad > Timeouts.load)
     }
 
     @Test func startsStraightOnTheChosenQuality() async throws {

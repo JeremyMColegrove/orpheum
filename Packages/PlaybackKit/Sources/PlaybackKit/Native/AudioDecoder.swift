@@ -4,6 +4,7 @@ import Foundation
 import Libavcodec
 import Libavutil
 import Libswresample
+import MediaCore
 
 /// Decodes one audio stream with FFmpeg to interleaved 32-bit float PCM and wraps it in
 /// `CMSampleBuffer`s for `AVSampleBufferAudioRenderer`. Nothing is lost on the way: every channel the
@@ -141,7 +142,7 @@ final class AudioDecoder {
         // Trim what lies before `from` (the seek target).
         var skip = 0
         if let from, start < from {
-            skip = min(count, Int(((from - start) * Double(rate)).rounded()))
+            skip = min(count, SafeMath.clampedInt((from - start) * Double(rate)))   // frame times come from the file
             start += Double(skip) / Double(rate)
             count -= skip
         }

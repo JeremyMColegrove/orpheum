@@ -40,7 +40,7 @@ struct PinSignIn: Sendable {
                     pin = try await api.pin(id: pin.id)
                 } catch MediaError.notFound {
                     break // expired early: get a new code
-                } catch MediaError.serverUnreachable {
+                } catch let error as MediaError where error.isConnectivity {
                     continue // brief network loss: keep polling until the code expires
                 }
             }

@@ -396,6 +396,9 @@ struct PosterGrid: View {
             }
             .padding(.horizontal, metrics.screenMargin)
             .accessibilityLabel("Loading")
+        } else if model.items.isEmpty, let error = model.loadError {
+            ErrorPanel(error) { Task { await model.reload() } }
+                .frame(minHeight: 360)
         } else if model.items.isEmpty {
             let text = model.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             Group {

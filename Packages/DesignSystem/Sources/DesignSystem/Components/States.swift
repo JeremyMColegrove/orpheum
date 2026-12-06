@@ -52,6 +52,53 @@ public extension StatusPanel where Actions == EmptyView {
     }
 }
 
+/// A screen or section that couldn't load: the error's title, message and code, and Try Again.
+/// Used instead of an empty state, so a failure never looks like "nothing here".
+public struct ErrorPanel: View {
+    let error: AlertContent
+    let retry: (@MainActor () -> Void)?
+
+    public init(_ error: AlertContent, retry: (@MainActor () -> Void)? = nil) {
+        self.error = error
+        self.retry = retry
+    }
+
+    public var body: some View {
+        StatusPanel(systemImage: "exclamationmark.triangle", title: error.title, message: error.displayMessage) {
+            if let retry {
+                Button(error.retryTitle ?? "Try Again") { retry() }
+                    .actionButton(.primary, fillsWidth: true)
+            }
+        }
+    }
+}
+
+/// One line saying a section couldn't load, with Try Again: for part of a screen (a season's
+/// episodes, a refresh that failed while saved data stays on screen).
+public struct InlineErrorRow: View {
+    let message: String
+    let retry: (@MainActor () -> Void)?
+    @Environment(\.metrics) private var metrics
+
+    public init(_ message: String, retry: (@MainActor () -> Void)? = nil) {
+        self.message = message
+        self.retry = retry
+    }
+
+    public var body: some View {
+        HStack(spacing: metrics.cardSpacing * 0.6) {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .textRole(.body)
+                .foregroundStyle(Palette.textSecondary)
+            if let retry {
+                Button("Try Again") { retry() }
+                    .actionButton(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A spinner in the app's style, with an optional caption.
 public struct LoadingView: View {
     let caption: String?

@@ -1,6 +1,7 @@
 import Foundation
 import Libavcodec
 import Libavutil
+import MediaCore
 
 /// Decodes embedded text subtitles (SRT, ASS/SSA, WebVTT, mov_text) to cues. FFmpeg's decoders
 /// turn all of them into ASS dialogue lines, which are reduced to text with italic and bold kept.
@@ -194,7 +195,7 @@ final class SubtitleCueStore: @unchecked Sendable {
 
     private static func key(_ cue: SubtitleCue) -> String {
         let images = cue.text.images.map { "\($0.image.width)x\($0.image.height)@\($0.frame.minX),\($0.frame.minY)#\($0.contentHash)" }
-        return "\(Int((cue.start * 1000).rounded()))|\(cue.text.plain)|\(images.joined(separator: ";"))"
+        return "\(SafeMath.clampedInt64(cue.start * 1000))|\(cue.text.plain)|\(images.joined(separator: ";"))"
     }
 
     func version(of stream: Int32) -> Int {

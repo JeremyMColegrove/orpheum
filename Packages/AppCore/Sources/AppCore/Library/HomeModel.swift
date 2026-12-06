@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import LibraryStore
 import MediaCore
@@ -46,6 +47,9 @@ public final class HomeModel {
     public private(set) var featured: [MediaItem] = []
     public private(set) var rows: [Row] = []
     public private(set) var hasLoaded = false
+    /// The last read of the cache failed; Home says so (with Try Again) instead of "Nothing Here
+    /// Yet". Nil once a read works.
+    public private(set) var loadError: AlertContent?
 
     private let store: LibraryStore
     private let now: @Sendable () -> Date
@@ -101,9 +105,11 @@ public final class HomeModel {
             // Assign only what changed: every assignment redraws Home, and most syncs change nothing here.
             if newRows != rows { rows = newRows }
             if newFeatured != featured { featured = newFeatured }
+            if loadError != nil { loadError = nil }
             if !hasLoaded { hasLoaded = true }
         } catch {
-            Self.logger.error("Couldn't read Home rows: \(String(describing: error), privacy: .public)")
+            ErrorReporter.shared.record(error, context: "Home.reload", shown: rows.isEmpty)
+            loadError = .forError(error)
             if !hasLoaded { hasLoaded = true }
         }
     }
@@ -126,7 +132,7 @@ public final class HomeModel {
             loadedPlanCount = page.endIndex
             rows += more
         } catch {
-            Self.logger.error("Couldn't read more Home rows: \(String(describing: error), privacy: .public)")
+            ErrorReporter.shared.record(error, context: "Home.loadMoreRows")
         }
     }
 

@@ -2,6 +2,7 @@ import Foundation
 import Libavcodec
 import Libavformat
 import Libavutil
+import MediaCore
 import Synchronization
 
 /// Small helpers over FFmpeg's C API. FFmpeg's function-like macros don't import into Swift, so the
@@ -47,7 +48,7 @@ enum FFmpeg {
 
     static func timestamp(_ seconds: TimeInterval, _ base: AVRational) -> Int64 {
         guard base.num != 0 else { return 0 }
-        return Int64((seconds * Double(base.den) / Double(base.num)).rounded(.down))
+        return SafeMath.clampedInt64(seconds * Double(base.den) / Double(base.num), rounding: .down)
     }
 
     static func codecName(_ id: AVCodecID) -> String {

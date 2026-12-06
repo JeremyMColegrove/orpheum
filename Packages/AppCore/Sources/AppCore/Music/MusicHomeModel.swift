@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import LibraryStore
 import MediaCore
@@ -73,6 +74,9 @@ public final class MusicHomeModel {
     public private(set) var featured: [Featured] = []
     public private(set) var rows: [Row] = []
     public private(set) var hasLoaded = false
+    /// The last read of the cache failed; the screen says so (with Try Again) rather than showing
+    /// an empty page as if nothing had synced. Nil once a read works.
+    public private(set) var loadError: AlertContent?
 
     private let store: LibraryStore
     private let now: @Sendable () -> Date
@@ -116,7 +120,8 @@ public final class MusicHomeModel {
             generation += 1
             try await readListening(library, generation: generation)
         } catch {
-            Self.logger.error("Couldn't read the Music home: \(String(describing: error), privacy: .public)")
+            ErrorReporter.shared.record(error, context: "MusicHome.reload", shown: rows.isEmpty)
+            loadError = .forError(error)
             if !hasLoaded { hasLoaded = true }
         }
     }
@@ -128,18 +133,13 @@ public final class MusicHomeModel {
         do {
             try await readListening(library, generation: generation)
         } catch {
-            Self.logger.error("Couldn't refresh the Music home: \(String(describing: error), privacy: .public)")
+            ErrorReporter.shared.record(error, context: "MusicHome.reloadListening")
         }
     }
 
-    /// A mix's songs, album by album (the player shuffles them).
-    public func songs(of mix: Mix) async -> [MediaItem] {
-        do {
-            return try await store.tracks(inAlbums: mix.albums)
-        } catch {
-            Self.logger.error("Couldn't read a mix: \(String(describing: error), privacy: .public)")
-            return []
-        }
+    /// A mix's songs, album by album (the player shuffles them). Throws when the cache can't be read.
+    public func songs(of mix: Mix) async throws -> [MediaItem] {
+        try await store.tracks(inAlbums: mix.albums)
     }
 
     private struct LibraryRows {
@@ -211,6 +211,7 @@ public final class MusicHomeModel {
         // Assign only what changed: every assignment redraws the page.
         if newRows != rows { rows = newRows }
         if newFeatured != featured { featured = newFeatured }
+        if loadError != nil { loadError = nil }
         if !hasLoaded { hasLoaded = true }
     }
 

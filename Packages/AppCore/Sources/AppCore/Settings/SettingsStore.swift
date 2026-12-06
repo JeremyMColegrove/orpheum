@@ -36,12 +36,27 @@ public final class InMemorySettingsStore: SettingsStore, @unchecked Sendable {
 }
 
 extension SettingsStore {
+    /// The saved value; nil when there's none, or when it can't be read (saved by another version):
+    /// the setting falls back to its default, and that is recorded.
     func value<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
-        data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        guard let data = data(forKey: key) else { return nil }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            ErrorReporter.shared.record(error, context: "Settings.read.\(key)")
+            return nil
+        }
     }
 
+    /// Saves `value` (nil removes it). A value that can't be encoded leaves the saved one as it
+    /// was, rather than deleting it.
     func setValue<T: Encodable>(_ value: T?, forKey key: String) {
-        set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
+        guard let value else { return set(nil, forKey: key) }
+        do {
+            set(try JSONEncoder().encode(value), forKey: key)
+        } catch {
+            ErrorReporter.shared.record(error, context: "Settings.write.\(key)")
+        }
     }
 }
 
@@ -69,7 +84,21 @@ public final class AppSettings {
         controlsHideDelay = store.value(Int.self, forKey: Keys.controlsHideDelay)
             .flatMap { Self.controlsHideDelays.contains($0) ? $0 : nil } ?? Self.defaultControlsHideDelay
         mode = store.value(AppMode.self, forKey: Keys.mode) ?? .watch
+        shareDiagnostics = store.value(Bool.self, forKey: Keys.shareDiagnostics) ?? true
     }
+
+    /// Send the developer a report when something goes wrong (on by default; owner, 2026-12-05):
+    /// the error and the app's recent log, scrubbed, through Apple's iCloud (`DiagnosticsUploader`,
+    /// PRIVACY.md). Nothing is sent while everything works.
+    public var shareDiagnostics: Bool {
+        didSet {
+            store.setValue(shareDiagnostics, forKey: Keys.shareDiagnostics)
+            onShareDiagnosticsChange?(shareDiagnostics)
+        }
+    }
+
+    /// Told when `shareDiagnostics` changes (the live app passes it to the uploader).
+    @ObservationIgnored public var onShareDiagnosticsChange: (@MainActor (Bool) -> Void)?
 
     /// Watch or Listen: the app opens in the one used last.
     public var mode: AppMode {
@@ -189,6 +218,7 @@ public final class AppSettings {
         static let autoQuality = "playback.autoQuality"
         static let offerLowerQuality = "playback.offerLowerQuality"
         static let controlsHideDelay = "playback.controlsHideDelay"
+        static let shareDiagnostics = "privacy.shareDiagnostics"
         static func series(_ id: ItemID) -> String { "playback.series.\(id)" }
         static func offset(_ id: ItemID) -> String { "playback.subtitleOffset.\(id)" }
         static func item(_ id: ItemID) -> String { "playback.item.\(id)" }

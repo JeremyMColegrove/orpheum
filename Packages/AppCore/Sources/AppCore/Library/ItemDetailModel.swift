@@ -40,6 +40,8 @@ public final class ItemDetailModel {
     public var selectedSourceID: String?
     /// Set when the server couldn't be reached: the page shows the cached item meanwhile.
     public private(set) var loadError: AlertContent?
+    /// The selected season's episodes couldn't be fetched (saved ones, if any, stay shown).
+    public private(set) var episodesError: AlertContent?
     public private(set) var isLoading = false
 
     private unowned let library: LibraryModel
@@ -93,7 +95,13 @@ public final class ItemDetailModel {
 
     private func loadMoreByArtist() async {
         guard let artist = item?.parentID else { return }
-        let albums = (try? await library.store.children(of: artist)) ?? []
+        let albums: [MediaItem]
+        do {
+            albums = try await library.store.children(of: artist)
+        } catch {
+            ErrorReporter.shared.record(error, context: "Detail.moreByArtist")   // only that row goes without
+            return
+        }
         moreByArtist = albums
             .filter { $0.type == .album && $0.id != id }
             .sorted { ($0.year ?? 0, $0.title) > ($1.year ?? 0, $1.title) }
@@ -108,9 +116,14 @@ public final class ItemDetailModel {
             library.remember(detail)
             item = detail.item
             loadError = nil
-            try? await library.store.updateWatchState(id, playCount: detail.item.playCount,
-                                                      resumePosition: detail.item.resumePosition,
-                                                      lastPlayedAt: detail.item.lastPlayedAt)
+            do {
+                try await library.store.updateWatchState(id, playCount: detail.item.playCount,
+                                                         resumePosition: detail.item.resumePosition,
+                                                         lastPlayedAt: detail.item.lastPlayedAt)
+            } catch {
+                // This page shows the server's state anyway; Home catches up at the next sync.
+                ErrorReporter.shared.record(error, context: "Detail.updateWatchState")
+            }
             switch detail.item.type {
             case .show:
                 seasons = try await backend.children(of: id).filter { $0.type == .season }
@@ -123,8 +136,11 @@ public final class ItemDetailModel {
             default:
                 break
             }
+        } catch is CancellationError {
         } catch {
-            Self.logger.info("Detail from the server failed: \(String(describing: error), privacy: .public)")
+            // With a saved copy on screen, the page says it couldn't refresh (DetailScreen); with
+            // nothing to show, it shows the error with Try Again.
+            ErrorReporter.shared.record(error, context: "Detail.refresh", shown: true)
             loadError = .forError(error, serverName: library.serverName(id.serverID))
         }
         await loadSources()
@@ -135,7 +151,14 @@ public final class ItemDetailModel {
         let serverName = library.serverName(id.serverID) ?? ""
         var sources = (item?.media ?? []).map { Source(item: id, version: $0, serverName: serverName) }
         if item?.type == .movie || item?.type == .episode {
-            for other in (try? await library.store.otherSources(of: id)) ?? [] {
+            let others: [MediaItem]
+            do {
+                others = try await library.store.otherSources(of: id)
+            } catch {
+                ErrorReporter.shared.record(error, context: "Detail.otherSources")   // only other servers' copies go without
+                others = []
+            }
+            for other in others {
                 for version in other.media {
                     sources.append(Source(item: other.id, version: version, serverName: library.serverName(other.id.serverID) ?? ""))
                 }
@@ -144,15 +167,26 @@ public final class ItemDetailModel {
         self.sources = sources
     }
 
+    /// Loads the selected season's episodes again (Try Again under the episode list).
+    public func reloadEpisodes() async {
+        await loadEpisodes()
+    }
+
     private func loadEpisodes() async {
         guard let season = selectedSeason else { return }
         if let cached = try? await library.store.children(of: season), !cached.isEmpty { episodes = cached }
         do {
             let backend = try await library.backend(for: season.serverID)
             let fresh = try await backend.children(of: season)
-            if selectedSeason == season { episodes = fresh }
+            guard selectedSeason == season else { return }
+            episodes = fresh
+            episodesError = nil
+        } catch is CancellationError {
         } catch {
-            Self.logger.info("Episodes from the server failed: \(String(describing: error), privacy: .public)")
+            guard selectedSeason == season else { return }
+            // Saved episodes (if any) stay; the list says the server couldn't be asked.
+            ErrorReporter.shared.record(error, context: "Detail.episodes", shown: true)
+            episodesError = .forError(error, serverName: library.serverName(season.serverID))
         }
     }
 
@@ -189,7 +223,20 @@ public final class ItemDetailModel {
     }
 
     public func play(fromStart: Bool = false) {
-        guard let target = playTarget else { return }
+        guard let target = playTarget else {
+            // Never a Play that does nothing: say why there's nothing to play.
+            let reason = episodesError ?? loadError
+                ?? AlertContent(title: "Nothing to Play", message: "There's nothing here to play yet.", code: "DT-NOPLAY")
+            guard reason.retryTitle != nil else { return library.showAlert(reason) }
+            library.showAlert(reason) { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    await self.load()
+                    if self.playTarget != nil { self.play(fromStart: fromStart) }
+                }
+            }
+            return
+        }
         if target.id == id {
             let source = selectedSource
             library.play(PlayRequest(item: source?.item ?? target.id, versionID: source?.version.id, startAt: fromStart ? 0 : nil))
@@ -210,8 +257,12 @@ public final class ItemDetailModel {
             if let backend = library.connectedBackend(for: id.serverID) { library.sync.sync(backend) }
             await refreshFromServer()
             library.cacheChanged()
+        } catch is CancellationError {
         } catch {
-            library.alert = .forError(error, serverName: library.serverName(id.serverID))
+            ErrorReporter.shared.record(error, context: "Detail.setWatched", shown: true)
+            library.showAlert(.forError(error, serverName: library.serverName(id.serverID))) { [weak self] in
+                Task { await self?.setWatched(watched) }
+            }
         }
     }
 
@@ -221,8 +272,12 @@ public final class ItemDetailModel {
             try await backend.markWatched(episode.id, watched: watched)
             await loadEpisodes()
             library.sync.sync(backend)
+        } catch is CancellationError {
         } catch {
-            library.alert = .forError(error, serverName: library.serverName(episode.id.serverID))
+            ErrorReporter.shared.record(error, context: "Detail.setEpisodeWatched", shown: true)
+            library.showAlert(.forError(error, serverName: library.serverName(episode.id.serverID))) { [weak self] in
+                Task { await self?.setWatched(episode, watched: watched) }
+            }
         }
     }
 }

@@ -97,7 +97,19 @@ actor TopShelfPublisher {
     func clear() async {
         latest += 1
         guard let folder else { return }
-        try? FileManager.default.removeItem(at: folder)
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch CocoaError.fileNoSuchFile {
+            // Nothing was published.
+        } catch {
+            // The account's titles would stay on the Home Screen: try once more, then record it.
+            ErrorReporter.shared.record(error, context: "TopShelf.clear")
+            do {
+                try FileManager.default.removeItem(at: folder)
+            } catch {
+                ErrorReporter.shared.record(error, context: "TopShelf.clear.retry")
+            }
+        }
         published = nil
         #if os(tvOS)
         TVTopShelfContentProvider.topShelfContentDidChange()
@@ -127,6 +139,11 @@ actor TopShelfPublisher {
         guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return }
-        try? FileManager.default.moveItem(at: temporary, to: url)
+        do {
+            try FileManager.default.moveItem(at: temporary, to: url)
+        } catch {
+            ErrorReporter.shared.record(error, context: "TopShelf.writeImage")   // that tile goes without its picture
+            try? FileManager.default.removeItem(at: temporary)
+        }
     }
 }

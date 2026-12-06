@@ -114,7 +114,7 @@ extension PlexServerAPI {
             ("subtitles", request.subtitleStreamID == nil ? "none" : "burn"),
             // Verified: the playlist still covers the whole file; conversion just starts here
             // (without it Plex converted from 0:00 and sometimes ran forward to the position: 25 s opens).
-            ("offset", request.offset >= 1 ? String(Int(request.offset)) : nil),
+            ("offset", request.offset >= 1 ? SafeMath.int(request.offset, rounding: .towardZero).map(String.init) : nil),
             ("session", session),
             ("X-Plex-Session-Identifier", session),
             ("X-Plex-Client-Identifier", client.clientIdentifier),

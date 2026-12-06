@@ -64,6 +64,9 @@ public final class PlayerModel: Identifiable {
     private unowned let library: LibraryModel
     private var backend: (any MediaServerBackend)?
     private var closed = false
+    /// The title loading now (`runLoad`): cancelled when the player closes or another load starts,
+    /// so Back never waits for a server that has stopped answering.
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "AppCore.Player")
 
     init(request: PlayRequest, library: LibraryModel) {
@@ -287,18 +290,6 @@ public final class PlayerModel: Identifiable {
         return quality.maxHeight.map { "\(rate) · \($0)p" } ?? rate
     }
 
-    /// One sentence on why a conversion failed, for the alert.
-    static func qualityFailureReason(_ error: Error) -> String {
-        switch error {
-        case let PlaybackSession.SessionError.server(.http(status)): "The server refused to convert this file (HTTP \(status))."
-        case PlaybackSession.SessionError.server(.serverUnreachable): "The server couldn't be reached."
-        case PlaybackSession.SessionError.server(.unsupported): "This server can't convert files."
-        case PlaybackSession.SessionError.server: "The server couldn't convert this file."
-        case let PlaybackSession.SessionError.playback(playback): "The converted stream wouldn't play (\(playback))."
-        default: "The server couldn't convert this file."
-        }
-    }
-
     /// After repeated stalls: "Playback keeps pausing to load. Switch to 8 Mbps · 1080p?"
     /// Nil when the offer is turned off (Settings → Playback, or "Keep Original" once).
     public var qualitySuggestion: StreamQuality? {
@@ -320,9 +311,11 @@ public final class PlayerModel: Identifiable {
             } catch is CancellationError {
                 // Replaced by a newer choice (Auto, another quality, a track change): not a failure.
             } catch {
+                guard !closed else { return }
                 Self.logger.error("Quality change failed: \(String(describing: error), privacy: .public)")
-                library.alert = AlertContent(title: "Couldn't Change Quality",
-                                             message: "\(Self.qualityFailureReason(error)) Playback continues as before.")
+                library.showAlert(AlertContent(title: "Couldn't Change Quality",
+                                               message: "\(UserMessage.qualityFailureReason(error)) Playback continues as before.",
+                                               retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in self?.selectQuality(quality) }
             }
         }
     }
@@ -337,7 +330,18 @@ public final class PlayerModel: Identifiable {
 
     func start() async {
         HangMonitor.shared.start()
-        await load(request)
+        await runLoad(request)
+    }
+
+    /// Loads `request` in a task of its own that closing (or a newer load) cancels.
+    private func runLoad(_ request: PlayRequest) async {
+        loadTask?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.load(request)
+        }
+        loadTask = task
+        await task.value
     }
 
     private func load(_ request: PlayRequest) async {
@@ -424,29 +428,50 @@ public final class PlayerModel: Identifiable {
             watchSpeed(of: session, server: request.item.serverID)
             watchSystemState()
         } catch {
-            guard !closed else { return }
+            // Closed, or replaced by a newer load (Try Again, the next episode): not a failure.
+            guard !closed, !Task.isCancelled, !(error is CancellationError) else { return }
             Self.logger.error("Couldn't start playback: \(String(describing: error), privacy: .public)")
             phase = .failed(Self.alert(for: error, serverName: library.serverName(request.item.serverID)))
         }
     }
 
     static func alert(for error: Error, serverName: String?) -> AlertContent {
-        switch error {
-        case let PlaybackSession.SessionError.server(mediaError):
-            return .forError(mediaError, serverName: serverName)
-        case PlaybackSession.SessionError.noPlayableVersion:
-            return AlertContent(title: "Nothing to Play", message: "The server has no playable file for this item.")
-        case PlaybackSession.SessionError.playback(.network):
-            return AlertContent(title: "Playback Stopped", message: "The connection to the server was lost.", retryTitle: "Try Again")
-        case PlaybackSession.SessionError.playback:
-            return AlertContent(title: "Can't Play This File", message: "None of Orpheum's players could open this file.")
-        default:
-            return .forError(error, serverName: serverName)
-        }
+        .forError(error, serverName: serverName)
     }
 
     public func retry() {
-        Task { await load(request) }
+        guard !closed else { return }
+        Task { await runLoad(request) }
+    }
+
+    /// Watch progress isn't reaching the server: told once per player, without interrupting playback
+    /// (progress reports are otherwise never shown, as one failure means nothing).
+    @ObservationIgnored private var toldProgressProblem = false
+
+    private func tellProgressProblem(_ error: Error) {
+        toldProgressProblem = true
+        ErrorReporter.shared.record(error, context: "Player.progress", shown: true)
+        let server = library.serverName(request.item.serverID).map { "“\($0)”" } ?? "the server"
+        library.showAlert(AlertContent(title: "Progress Isn't Being Saved",
+                                       message: "Playback continues, but where you are isn't reaching \(server), so Continue Watching may be out of date.",
+                                       code: AlertContent.errorCode(for: error)))
+    }
+
+    /// Playback that had started stopped with an error (the stream broke off, the decoder or audio
+    /// output failed). Before, the picture just froze; now the failure panel shows why, and Try
+    /// Again reopens the item where it stopped.
+    private func playbackBroke(_ error: PlaybackError) {
+        guard !closed, phase == .ready else { return }
+        let position = session?.player?.currentTime ?? currentTime
+        ErrorReporter.shared.record(error, context: "Player.broke", shown: true)
+        var resume = request
+        resume.startAt = position.isFinite && position > 1 ? position : nil
+        request = resume
+        phase = .failed(UserMessage.alert(for: PlaybackSession.SessionError.playback(error),
+                                          serverName: library.serverName(request.item.serverID)))
+        // The session stops (sending its final progress report) and the position is saved, as
+        // when the player closes; Try Again opens a new session.
+        Task { await finishCurrent() }
     }
 
     // MARK: Connection speed
@@ -523,6 +548,9 @@ public final class PlayerModel: Identifiable {
                            seek: { [weak self] time in self?.seek(to: time) },
                            skip: { [weak self] seconds in self?.seek(by: seconds) })) { [weak self] in
             guard let self else { return SystemPlayback.State(active: false) }
+            // Only while open: these tell the user through the library, which (held unowned)
+            // may already be gone once the player has closed.
+            if !closed { reportSessionProblems() }
             if sleepTimer == .endOfItem, session?.state == .ended { sleepTimerFired() }
             let lastMinute = duration > 0 && duration - currentTime <= Self.sleepWarningLead
             if inLastMinute != lastMinute { inLastMinute = lastMinute }
@@ -530,6 +558,23 @@ public final class PlayerModel: Identifiable {
             guard item != nil else { return SystemPlayback.State(active: active) }
             return SystemPlayback.State(active: active, nowPlaying: .init(title: title, subtitle: subtitle, duration: duration,
                                                                           position: currentTime, playing: isPlaying))
+        }
+    }
+
+    /// Problems the session noticed on its own (once a tick): playback broke off, progress isn't
+    /// being saved, the subtitle it chose couldn't load.
+    private func reportSessionProblems() {
+        if phase == .ready, case let .failed(error)? = session?.state { playbackBroke(error) }
+        if !toldProgressProblem, let problem = session?.progressProblem { tellProgressProblem(problem) }
+        if let failure = session?.startSubtitleFailure {
+            session?.clearStartSubtitleFailure()
+            ErrorReporter.shared.record(failure.error, context: "Player.startSubtitle", shown: true)
+            let id = failure.stream.id
+            library.showAlert(AlertContent(title: "Subtitle Unavailable",
+                                           message: "\(UserMessage.trackFailureReason(failure.error, track: "subtitle")) Playback continues.",
+                                           retryTitle: "Try Again", code: AlertContent.errorCode(for: failure.error))) { [weak self] in
+                self?.selectSubtitle(id)
+            }
         }
     }
 
@@ -556,32 +601,48 @@ public final class PlayerModel: Identifiable {
         guard let next = nextUp else { return }
         Task {
             await finishCurrent()
-            await load(PlayRequest(item: next.id))
+            guard !closed else { return }
+            await runLoad(PlayRequest(item: next.id))
         }
     }
 
     // MARK: Tracks
 
     public func selectAudio(_ id: String) {
-        guard let session, let stream = session.audioStreams.first(where: { $0.id == id }) else { return }
+        guard !closed, let session, let stream = session.audioStreams.first(where: { $0.id == id }) else { return }
         Task {
             do {
                 try await session.selectAudio(stream)
+            } catch is CancellationError {
+                // Replaced by a newer choice, or the player closed: not a failure.
             } catch {
-                library.alert = Self.alert(for: error, serverName: nil)
+                guard !closed, self.session === session else { return }
+                Self.logger.error("Audio change failed: \(String(describing: error), privacy: .public)")
+                library.showAlert(AlertContent(title: "Audio Track Unavailable",
+                                               message: "\(UserMessage.trackFailureReason(error, track: "audio track")) Playback continues as before.",
+                                               retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in self?.selectAudio(id) }
             }
         }
     }
 
     /// nil turns subtitles off.
     public func selectSubtitle(_ id: String?) {
-        guard let session else { return }
+        guard !closed, let session else { return }
         let stream = id.flatMap { id in session.subtitleStreams.first { $0.id == id } }
+        // A track no longer offered (another engine took over meanwhile): leave things as they
+        // are rather than turning subtitles off.
+        if id != nil, stream == nil { return }
         Task {
             do {
                 try await session.selectSubtitle(stream)
+            } catch is CancellationError {
+                // Replaced by a newer choice, or the player closed: not a failure.
             } catch {
-                library.alert = AlertContent(title: "Subtitle Unavailable", message: "Couldn't load this subtitle.")
+                guard !closed, self.session === session else { return }
+                Self.logger.error("Subtitle change failed: \(String(describing: error), privacy: .public)")
+                library.showAlert(AlertContent(title: "Subtitle Unavailable",
+                                               message: "\(UserMessage.trackFailureReason(error, track: "subtitle")) Playback continues.",
+                                               retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in self?.selectSubtitle(id) }
             }
         }
     }
@@ -708,6 +769,7 @@ public final class PlayerModel: Identifiable {
     public func close() {
         guard !closed else { return }
         closed = true
+        loadTask?.cancel()
         thumbnails.cancel()
         speedTask?.cancel()
         sleep.cancel()
@@ -715,6 +777,15 @@ public final class PlayerModel: Identifiable {
         HangMonitor.shared.stop()
         session?.pause()
         isClosing = true
+        // However the steps below go (a server that stopped answering, a TV that never reports
+        // its mode change), the player leaves the screen: a player stuck on a black screen with
+        // Back already used up was the worst way to fail.
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.closeWatchdog)
+            guard let self, library.nowPlaying === self else { return }
+            Self.logger.error("Closing took longer than \(Self.closeWatchdog, privacy: .public): leaving the player anyway")
+            library.playerDidClose(self)
+        }
         Task {
             try? await Task.sleep(for: Self.closeFade)
             // Stopped once the picture is black: stopping blanks the video layer at once.
@@ -734,10 +805,14 @@ public final class PlayerModel: Identifiable {
     public private(set) var releasesDisplay = false
     /// The picture's fade to black when leaving.
     public static let closeFade: Duration = .milliseconds(350)
+    /// The longest leaving may take before the player goes regardless (`close`): beyond the
+    /// TV's mode change (`DisplaySwitchGate.limit`, 10 s), so it only ever catches a stuck close.
+    static let closeWatchdog: Duration = .seconds(12)
 
     /// Stops without telling the server (sign-out, or another title replacing this one).
     func closeWithoutReporting() {
         closed = true
+        loadTask?.cancel()
         thumbnails.cancel()
         speedTask?.cancel()
         sleep.cancel()
@@ -763,13 +838,17 @@ public final class PlayerModel: Identifiable {
     private func nextEpisode(after item: MediaItem) async -> MediaItem? {
         guard item.type == .episode, let season = item.parentID, let index = item.index else { return nil }
         let store = library.store
-        if let next = try? await store.children(of: season).first(where: { ($0.index ?? 0) > index }) {
-            return next
-        }
-        guard let show = item.grandparentID, let seasonNumber = item.parentIndex,
-              let seasons = try? await store.children(of: show) else { return nil }
-        for later in seasons where (later.index ?? 0) > seasonNumber {
-            if let first = try? await store.children(of: later.id).first { return first }
+        do {
+            if let next = try await store.children(of: season).first(where: { ($0.index ?? 0) > index }) {
+                return next
+            }
+            guard let show = item.grandparentID, let seasonNumber = item.parentIndex else { return nil }
+            for later in try await store.children(of: show) where (later.index ?? 0) > seasonNumber {
+                if let first = try await store.children(of: later.id).first { return first }
+            }
+        } catch {
+            // No Up Next card this time; recorded so a missing next episode can be explained.
+            ErrorReporter.shared.record(error, context: "Player.nextEpisode")
         }
         return nil
     }

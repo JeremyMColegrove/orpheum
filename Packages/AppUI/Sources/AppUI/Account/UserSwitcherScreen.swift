@@ -123,7 +123,7 @@ struct UserSwitcherScreen: View {
         do {
             users = try await model.homeUsers()
         } catch {
-            loadError = AlertContent.forError(error).message
+            loadError = AlertContent.forError(error).displayMessage
         }
     }
 

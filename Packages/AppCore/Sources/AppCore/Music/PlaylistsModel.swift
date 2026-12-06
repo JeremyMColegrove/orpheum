@@ -52,6 +52,9 @@ public final class PlaylistsModel {
     /// The latest confirmation, for a toast; the UI clears it when the toast goes.
     public var notice: Notice?
     public var alert: AlertContent?
+    /// The last read of the saved playlists failed; the Playlists screen says so with Try Again
+    /// (instead of loading placeholders forever). Nil once a read works.
+    public private(set) var loadError: AlertContent?
 
     static let recentLimit = 20
     static let logger = Logger(subsystem: AppLog.subsystem, category: "AppCore.Playlists")
@@ -106,6 +109,7 @@ public final class PlaylistsModel {
             playlists = all.filter { !deleting.contains($0.id) }.map(shown)
             self.recent = Array(recent.filter { !deleting.contains($0.id) }.map(shown).prefix(Self.recentLimit))
             hasLoaded = true
+            if loadError != nil { loadError = nil }
             for id in states.keys where isIdle(id) {
                 if let saved = try await store.entries(of: id), isIdle(id) {
                     states[id]?.base = saved
@@ -115,7 +119,9 @@ public final class PlaylistsModel {
                 }
             }
         } catch {
-            Self.logger.error("Couldn't read playlists: \(String(describing: error), privacy: .public)")
+            ErrorReporter.shared.record(error, context: "Playlists.reload", shown: playlists.isEmpty)
+            loadError = .forError(error)
+            hasLoaded = true
         }
     }
 
@@ -170,17 +176,24 @@ public final class PlaylistsModel {
     }
 
     /// The playlists `items` can go in (same server, right kind, not smart), most recently
-    /// changed first, each saying whether it already holds all of them.
-    public func choices(for items: [MediaItem]) async -> [Choice] {
-        guard let first = items.first, let kind = Playlist.Kind(for: first.type),
-              let candidates = try? await store.playlists(kind: kind, serverID: first.id.serverID, order: .recentlyUpdated)
-        else { return [] }
+    /// changed first, each saying whether it already holds all of them. Throws when the saved
+    /// playlists can't be read (the sheet says so, rather than "No playlists yet").
+    public func choices(for items: [MediaItem]) async throws -> [Choice] {
+        guard let first = items.first, let kind = Playlist.Kind(for: first.type) else { return [] }
+        let candidates = try await store.playlists(kind: kind, serverID: first.id.serverID, order: .recentlyUpdated)
         let open = candidates.filter { playlist in
             !deleting.contains(playlist.id) && items.allSatisfy { playlist.rejection(for: $0) == nil }
         }
         var wanted = Set<ItemID>()
         for item in items { wanted.formUnion(await leaves(item).map(\.id)) }
-        let held = (try? await store.playlistMembership(of: Array(wanted))) ?? [:]
+        let held: [PlaylistID: Int]
+        do {
+            held = try await store.playlistMembership(of: Array(wanted))
+        } catch {
+            // Only the "Already added" marks go without; adding still works (the server skips repeats).
+            ErrorReporter.shared.record(error, context: "Playlists.membership")
+            held = [:]
+        }
         return open.map { playlist in
             Choice(playlist: shown(playlist), alreadyHoldsAll: !wanted.isEmpty && held[playlist.id, default: 0] >= wanted.count)
         }
@@ -193,10 +206,23 @@ public final class PlaylistsModel {
         if entries[id] == nil { await open(id) }
         let shown = entries[id] ?? []
         let songs = shown.filter { $0.item.type == .track }
-        guard !songs.isEmpty else { return }
+        guard !songs.isEmpty else {
+            // A failed fetch has already said why; otherwise the playlist really is empty (or
+            // still loading from a fetch already under way).
+            if alert == nil {
+                alert = entries[id] == nil
+                    ? AlertContent(title: "Still Loading", message: "This playlist is still loading. Try again in a moment.", code: "PL-BUSY")
+                    : AlertContent(title: "Nothing to Play", message: "This playlist has no songs.", code: "PL-EMPTY")
+            }
+            return
+        }
         let index = entry.flatMap { entry in songs.firstIndex { $0.id == entry } } ?? (shuffled ? nil : 0)
         playSongs(songs.map(\.item), index, shuffled)
-        try? await store.markPlaylistPlayed(id, at: now())
+        do {
+            try await store.markPlaylistPlayed(id, at: now())
+        } catch {
+            ErrorReporter.shared.record(error, context: "Playlists.markPlayed")   // only the Recent order goes stale
+        }
         await reloadLists()
     }
 
@@ -206,7 +232,11 @@ public final class PlaylistsModel {
     /// already in it are skipped by the server; the notice says how many went in, unless
     /// `announces` is false (Add Songs, where each song's own tick confirms it).
     public func add(_ items: [MediaItem], to id: PlaylistID, announces: Bool = true) async {
-        guard let playlist = playlist(id) else { return }
+        guard let playlist = playlist(id) else {
+            // Deleted (here or elsewhere) between choosing it and the add.
+            alert = AlertContent(title: "Playlist Deleted", message: "This playlist is no longer there, so nothing was added.", code: "PL-GONE")
+            return
+        }
         if items.isEmpty { return fail(PlaylistRejection.noItems) }
         if let rejection = items.lazy.compactMap(playlist.rejection(for:)).first { return fail(rejection) }
         guard await prepare(id) else { return }
@@ -378,7 +408,7 @@ public final class PlaylistsModel {
     private func prepare(_ id: PlaylistID) async -> Bool {
         if states[id] != nil { return true }
         await open(id)
-        if states[id] == nil { alert = alert ?? AlertContent(title: "Couldn't Load the Playlist", message: "Please try again.") }
+        if states[id] == nil { alert = alert ?? AlertContent(title: "Couldn't Load the Playlist", message: "Please try again.", code: "PL-LOAD") }
         return states[id] != nil
     }
 
@@ -568,8 +598,13 @@ public final class PlaylistsModel {
         // One save after another, so an older state never lands after a newer one.
         saving = Task {
             await previous?.value
-            try? await store.savePlaylist(playlist, editedAt: stamp)
-            try? await store.saveEntries(entries, of: id, editedAt: stamp)
+            // These saves are what keep an older sync from undoing the edit on screen: worth a record.
+            do {
+                try await store.savePlaylist(playlist, editedAt: stamp)
+                try await store.saveEntries(entries, of: id, editedAt: stamp)
+            } catch {
+                ErrorReporter.shared.record(error, context: "Playlists.persist")
+            }
         }
     }
 

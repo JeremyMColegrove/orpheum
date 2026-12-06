@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Libass
+import MediaCore
 
 /// Styled ASS/SSA subtitles through libass: fonts, colours, positioning, karaoke, typesetting,
 /// as the subtitle's author made them. Embedded tracks are fed event by event by the demux thread
@@ -232,6 +233,6 @@ final class ASSSubtitles: @unchecked Sendable {
     }
 
     private static func milliseconds(_ seconds: TimeInterval) -> Int64 {
-        Int64((seconds * 1000).rounded())
+        SafeMath.clampedInt64(seconds * 1000)   // cue times come from the file
     }
 }

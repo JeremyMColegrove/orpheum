@@ -4,6 +4,7 @@ import Foundation
 import Libavcodec
 import Libavformat
 import Libavutil
+import MediaCore
 
 /// How one video stream is handed to Apple's decoder: the format description (codec type, the
 /// `avcC`/`hvcC`/`av1C` record, Dolby Vision's `dvcC`/`dvvC`, colour) and the per-packet conversion
@@ -410,7 +411,10 @@ struct VideoFormat {
         let offset = CMTime(seconds: startTime, preferredTimescale: 90_000)
         let pts = Self.time(packet.pointee.pts, timeBase) ?? Self.time(packet.pointee.dts, timeBase)
         guard let pts else { return nil }
-        let duration = packet.pointee.duration > 0 ? CMTime(value: packet.pointee.duration * Int64(timeBase.num), timescale: timeBase.den) : frameDuration
+        // A broken or crafted duration can overflow the scaling: fall back to the frame rate's.
+        let duration = packet.pointee.duration > 0
+            ? SafeMath.multiplied(packet.pointee.duration, Int64(timeBase.num)).map { CMTime(value: $0, timescale: timeBase.den) } ?? frameDuration
+            : frameDuration
         var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: CMTimeSubtract(pts, offset),
                                         decodeTimeStamp: Self.time(packet.pointee.dts, timeBase).map { CMTimeSubtract($0, offset) } ?? .invalid)
         var sampleSize = size
@@ -440,8 +444,9 @@ struct VideoFormat {
     }
 
     static func time(_ value: Int64, _ base: AVRational) -> CMTime? {
-        guard value != FFmpeg.noTimestamp, base.den > 0 else { return nil }
-        return CMTime(value: value * Int64(base.num), timescale: base.den)
+        // nil on overflow too: the packet has no usable time and is dropped, rather than trapping.
+        guard value != FFmpeg.noTimestamp, base.den > 0, let scaled = SafeMath.multiplied(value, Int64(base.num)) else { return nil }
+        return CMTime(value: scaled, timescale: base.den)
     }
 }
 

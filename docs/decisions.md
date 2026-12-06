@@ -1119,3 +1119,33 @@ home** as well as their own section in Listen. Removing a song has Undo; deletin
   open layer (panel, Up Next, scrub, the row of option buttons → timeline), then the controls, then
   the player. With the controls hidden, one Back leaves. Two quick Backs (under 0.25 s) leave from
   anywhere, e.g. with Subtitles focused.
+
+## The player never waits forever, and never blocks the main thread on mpv (2026-12-05)
+
+- **Seen (owner, Apple TV):** choosing an SRT subtitle sometimes loaded forever; Back then turned
+  the screen grey, Back again left the app, and reopening it showed the same grey screen until a
+  force quit. Once also without touching subtitles. Not reproduced at a desk; these are the paths
+  that could produce it, all fixed.
+- **Conversions had no open deadline** (`Timeouts.load(for:)` was nil for them). With Auto quality
+  on a conversion, a subtitle choice reopens a new conversion with it burned in; a server that never
+  started it left the spinner up for good. Now 90 s (`Timeouts.conversionLoad`), then the current
+  stream plays on and the alert offers Try Again.
+- **Cancelling now always ends an engine wait** (`ResumeOnce`), deadline or not. Before, a wait with
+  a deadline ignored cancellation, so Back or a newer choice waited it out.
+- **mpv on the main thread:** `stop` now runs without waiting for mpv's core (`commandAsync`,
+  `setPropertyAsync`), and `mpv_terminate_destroy` runs on a background queue with the layer kept
+  alive until it's done (`MPVTeardown`). Both used to wait on mpv's threads from the main thread;
+  retiring the MoltenVK swapchain can itself wait on Core Animation (the main thread): a freeze for
+  a network timeout, or a deadlock.
+- **mpv sidecars are downloaded by the app** (`MPVEngine.localSidecars`, within
+  `SidecarLoader.downloadDeadline`) and `sub-add`ed as local files. mpv fetching the URL itself did
+  it on its core thread, and every synchronous mpv call (pause, property reads) waited behind it.
+- **Subtitle downloads have a total deadline** (20 s), not only the per-packet `timeoutInterval`.
+- **`PlaybackSession.stop` stops everything local first** (a switch or reopen under way, the
+  player), then sends the final progress report: a hung server can't keep playback going after Back.
+- **Closing always finishes:** the load under way is cancelled on Back (`PlayerModel.runLoad`), and a
+  watchdog takes the player off screen after 12 s whatever is still pending (`closeWatchdog`).
+- **Failures are recoverable from the alert:** subtitle, audio and quality changes that fail show a
+  native alert with Try Again (`LibraryModel.showAlert(_:retry:)`); cancelled choices show nothing.
+  A failed subtitle choice shows Off in the menu (what's on screen), and AVPlayer no longer lets a
+  slow sidecar download overwrite a newer choice.

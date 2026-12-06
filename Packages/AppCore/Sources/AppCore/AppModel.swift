@@ -20,6 +20,19 @@ public final class AppModel {
     public private(set) var signIn: SignInModel?
     /// An error to show as an alert; set to nil to dismiss.
     public var alert: AlertContent?
+    @ObservationIgnored private var alertRetry: (alertID: UUID, action: @MainActor () -> Void)?
+
+    /// Shows `content`; with `retry`, its retry button (`AlertContent.retryTitle`) runs it.
+    public func showAlert(_ content: AlertContent, retry: (@MainActor () -> Void)? = nil) {
+        alert = content
+        alertRetry = retry.map { (content.id, $0) }
+    }
+
+    /// The retry for the alert showing now; nil when it has none.
+    public var alertRetryAction: (@MainActor () -> Void)? {
+        guard let alertRetry, let alert, alertRetry.alertID == alert.id else { return nil }
+        return alertRetry.action
+    }
     /// The household-user picker is showing (Account → Switch User…).
     public var showsUserSwitcher = false
     /// Set to open the Settings page (Mac: Orpheum → Settings…, ⌘,); the shell pushes it and clears this.
@@ -83,7 +96,14 @@ public final class AppModel {
         library?.shutDown()
         library = nil
         guard let store = await openStore() else {
-            Self.logger.error("No library cache available")
+            // Neither the disk cache nor an in-memory one opened: without a cache nothing can show.
+            // Never a blank app: say so, with a retry that tries again from scratch.
+            ErrorReporter.shared.record(StoreUnavailable(), context: "App.openLibrary", shown: true)
+            showAlert(AlertContent(title: "Couldn't Open Your Library",
+                                   message: "Orpheum couldn't set up its library on this device. Free some storage, then try again.",
+                                   retryTitle: "Try Again", code: "DB-OPEN")) { [weak self] in
+                Task { await self?.openLibrary(session) }
+            }
             return
         }
         await storeErasing?.value
@@ -126,7 +146,23 @@ public final class AppModel {
         let task = Task { [weak self] in
             await previous?.value
             guard let store = await self?.openStore() else { return }
-            try? await store.erase()
+            // The previous account's titles and watch history must not outlive it: try twice,
+            // then tell the user (the next account's sync would otherwise land on top of them).
+            do {
+                try await store.erase()
+            } catch {
+                ErrorReporter.shared.record(error, context: "App.eraseStore")
+                do {
+                    try await store.erase()
+                } catch {
+                    ErrorReporter.shared.record(error, context: "App.eraseStore.retry", shown: true)
+                    self?.showAlert(AlertContent(title: "Couldn't Remove Saved Data",
+                                                 message: "Orpheum couldn't clear the previous account's saved library from this device. Try again, or delete and reinstall Orpheum.",
+                                                 retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in
+                        self?.eraseStore()
+                    }
+                }
+            }
         }
         storeErasing = task
         return task
@@ -141,7 +177,8 @@ public final class AppModel {
             let accounts = accounts
             saved = try await Task.detached(priority: .userInitiated) { try accounts.load() }.value
         } catch {
-            Self.logger.error("Couldn't read the saved account: \(String(describing: error), privacy: .public)")
+            // Signed out below; recorded, as an unexpected sign-out is otherwise a mystery.
+            ErrorReporter.shared.record(error, context: "Account.restore")
             saved = nil
         }
         guard let saved else {
@@ -158,7 +195,12 @@ public final class AppModel {
             guard session == saved else { return }
             let refreshed = AccountSession(account: account, token: saved.token)
             session = refreshed
-            try? accounts.save(refreshed)
+            do {
+                try accounts.save(refreshed)
+            } catch {
+                // The saved copy keeps the older account details; the token is unchanged.
+                ErrorReporter.shared.record(error, context: "Account.saveRefreshed")
+            }
             exportDeveloperSession(refreshed)
             phase = .signedIn(account)
         } catch MediaError.unauthorized {
@@ -188,7 +230,9 @@ public final class AppModel {
         do {
             try accounts.clear()
         } catch {
-            alert = AlertContent(title: "Keychain Problem", message: "Couldn't remove your sign-in from the Keychain.")
+            ErrorReporter.shared.record(error, context: "Account.signOut", shown: true)
+            alert = AlertContent(title: "Keychain Problem", message: "Couldn't remove your sign-in from the Keychain.",
+                                 code: UserMessage.code(for: error))
         }
         phase = .signedOut
     }
@@ -224,8 +268,10 @@ public final class AppModel {
         do {
             try accounts.save(switched)
         } catch {
+            ErrorReporter.shared.record(error, context: "Account.switchUser.save", shown: true)
             alert = AlertContent(title: "Keychain Problem",
-                                 message: "Switched user, but couldn't save it to the Keychain. Orpheum will open as the previous user next time.")
+                                 message: "Switched user, but couldn't save it to the Keychain. Orpheum will open as the previous user next time.",
+                                 code: UserMessage.code(for: error))
         }
         exportDeveloperSession(switched)
         phase = .signedIn(switched.account)
@@ -238,8 +284,10 @@ public final class AppModel {
             try accounts.save(session)
         } catch {
             // Still signed in for this session; it just won't survive a relaunch.
+            ErrorReporter.shared.record(error, context: "Account.signIn.save", shown: true)
             alert = AlertContent(title: "Keychain Problem",
-                                 message: "Signed in, but couldn't save your sign-in to the Keychain. You'll need to sign in again next time.")
+                                 message: "Signed in, but couldn't save your sign-in to the Keychain. You'll need to sign in again next time.",
+                                 code: UserMessage.code(for: error))
         }
         exportDeveloperSession(session)
         signIn = nil
@@ -254,4 +302,9 @@ public final class AppModel {
             to: developerSessionDirectory
         )
     }
+}
+
+/// Neither the disk cache nor an in-memory one could be opened.
+struct StoreUnavailable: Error, DiagnosticCoded {
+    var diagnosticCode: String { "DB-OPEN" }
 }

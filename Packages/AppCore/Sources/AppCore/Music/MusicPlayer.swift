@@ -100,13 +100,13 @@ public final class MusicPlayer {
 
     /// An album, an artist (all their albums, oldest first) or a song.
     public func play(_ item: MediaItem, shuffled: Bool = false) async {
-        let songs = await tracks(of: item)
+        guard let songs = await songsOrAlert(of: item, retry: { [weak self] in await self?.play(item, shuffled: shuffled) }) else { return }
         play(songs, startingAt: shuffled ? nil : 0, shuffled: shuffled)
     }
 
     /// Right after the current song (or now, when nothing is playing).
     public func playNext(_ item: MediaItem) async {
-        let songs = await tracks(of: item)
+        guard let songs = await songsOrAlert(of: item, retry: { [weak self] in await self?.playNext(item) }) else { return }
         guard isActive else { return play(songs) }
         queue.playNext(songs)
         prepareNext()
@@ -114,24 +114,41 @@ public final class MusicPlayer {
 
     /// At the end of the queue (or now, when nothing is playing).
     public func addToQueue(_ item: MediaItem) async {
-        let songs = await tracks(of: item)
+        guard let songs = await songsOrAlert(of: item, retry: { [weak self] in await self?.addToQueue(item) }) else { return }
         guard isActive else { return play(songs) }
         queue.append(songs)
         prepareNext()
     }
 
-    /// The songs of an album (disc by disc), of an artist (album by album, oldest first), or the song.
-    func tracks(of item: MediaItem) async -> [MediaItem] {
+    /// `item`'s songs, or nil after telling the user why there are none: the server couldn't be
+    /// asked (with Try Again), or the album or artist really has no songs. Every Play, Shuffle,
+    /// Play Next and Add to Queue button comes through here, so none of them can silently do nothing.
+    private func songsOrAlert(of item: MediaItem, retry: @escaping @MainActor () async -> Void) async -> [MediaItem]? {
+        do {
+            let songs = try await tracks(of: item)
+            if !songs.isEmpty { return songs }
+            library?.showAlert(AlertContent(title: "Nothing to Play", message: "“\(item.title)” has no songs on the server.", code: "MU-EMPTY"))
+        } catch is CancellationError {
+        } catch {
+            ErrorReporter.shared.record(error, context: "Music.songs", shown: true)
+            library?.showAlert(.forError(error, serverName: library?.serverName(item.id.serverID))) { Task { await retry() } }
+        }
+        return nil
+    }
+
+    /// The songs of an album (disc by disc), of an artist (album by album, oldest first), or the
+    /// song. Throws when the server had to be asked and couldn't answer.
+    func tracks(of item: MediaItem) async throws -> [MediaItem] {
         switch item.type {
         case .track:
             return [item]
         case .album:
-            return Self.inAlbumOrder(await children(of: item.id))
+            return Self.inAlbumOrder(try await children(of: item.id))
         case .artist:
-            let albums = await children(of: item.id).filter { $0.type == .album }
+            let albums = try await children(of: item.id).filter { $0.type == .album }
                 .sorted { ($0.year ?? .max, $0.title) < ($1.year ?? .max, $1.title) }
             var songs: [MediaItem] = []
-            for album in albums { songs += Self.inAlbumOrder(await children(of: album.id)) }
+            for album in albums { songs += Self.inAlbumOrder(try await children(of: album.id)) }
             return songs
         default:
             return []
@@ -139,15 +156,16 @@ public final class MusicPlayer {
     }
 
     /// Cached children, else the server's.
-    private func children(of id: ItemID) async -> [MediaItem] {
-        guard let library else { return [] }
-        if let cached = try? await library.store.children(of: id), !cached.isEmpty { return cached }
+    private func children(of id: ItemID) async throws -> [MediaItem] {
+        guard let library else { throw CancellationError() }   // the library closed (signed out)
         do {
-            return try await library.backend(for: id.serverID).children(of: id)
+            let cached = try await library.store.children(of: id)
+            if !cached.isEmpty { return cached }
         } catch {
-            Self.logger.info("Couldn't list an album's songs: \(String(describing: error), privacy: .public)")
-            return []
+            // The server is asked next; only worth noting.
+            ErrorReporter.shared.record(error, context: "Music.children.cache")
         }
+        return try await library.backend(for: id.serverID).children(of: id)
     }
 
     public static func inAlbumOrder(_ items: [MediaItem]) -> [MediaItem] {
@@ -452,7 +470,8 @@ public final class MusicPlayer {
             output?.stop()
             state = .failed(.cannotOpen("no playable songs"))
             library?.alert = AlertContent(title: "Couldn't Play",
-                                          message: "These songs couldn't be played from \(library?.serverName(current?.id.serverID ?? "") ?? "the server").")
+                                          message: "These songs couldn't be played from \(library?.serverName(current?.id.serverID ?? "") ?? "the server").",
+                                          code: "MU-NOPLAY")
             publish()
         }
     }

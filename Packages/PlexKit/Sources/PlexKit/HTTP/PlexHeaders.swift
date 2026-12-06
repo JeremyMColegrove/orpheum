@@ -34,10 +34,27 @@ extension MediaError {
 
     static func from(_ error: Error) -> Error {
         if error is MediaError || error is CancellationError { return error }
-        if let urlError = error as? URLError {
-            return urlError.code == .cancelled ? CancellationError() : MediaError.serverUnreachable
-        }
+        if let urlError = error as? URLError { return from(urlError.code) }
         if error is DecodingError { return MediaError.decoding(underlying: String(describing: error)) }
         return error
+    }
+
+    /// The user-meaningful kind of network failure: "you're offline" and "the server timed out"
+    /// call for different advice than "the server can't be reached".
+    static func from(_ code: URLError.Code) -> Error {
+        switch code {
+        case .cancelled:
+            CancellationError()
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff, .callIsActive:
+            MediaError.offline
+        case .timedOut:
+            MediaError.timedOut
+        case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+             .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection:
+            MediaError.secureConnectionFailed
+        default:
+            MediaError.serverUnreachable
+        }
     }
 }

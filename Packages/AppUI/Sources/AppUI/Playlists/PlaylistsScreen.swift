@@ -27,6 +27,9 @@ struct PlaylistsScreen: View {
                     }
                     .padding(.horizontal, metrics.screenMargin)
                     .accessibilityLabel("Loading")
+                } else if shown.isEmpty, let error = playlists.loadError {
+                    ErrorPanel(error) { Task { await playlists.reload() } }
+                        .frame(minHeight: 360)
                 } else if shown.isEmpty && coordinator.filter != .all {
                     StatusPanel(systemImage: "line.3.horizontal.decrease.circle", title: "No Matches",
                                 message: coordinator.filter == .smart ? "You have no smart playlists."

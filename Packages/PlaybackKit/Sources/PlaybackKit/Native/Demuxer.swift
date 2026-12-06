@@ -199,12 +199,12 @@ final class Demuxer {
         if let index, let stream = streams.first(where: { $0.index == index }) {
             result = av_seek_frame(context, index, FFmpeg.timestamp(fileTime, stream.timeBase), AVSEEK_FLAG_BACKWARD)
         } else {
-            result = av_seek_frame(context, -1, Int64(fileTime * Double(FFmpeg.timeBase)), AVSEEK_FLAG_BACKWARD)
+            result = av_seek_frame(context, -1, SafeMath.clampedInt64(fileTime * Double(FFmpeg.timeBase), rounding: .towardZero), AVSEEK_FLAG_BACKWARD)
         }
         if result < 0 {
             if interrupt.isStopped { throw CancellationError() }
             // Some files can't seek backwards to before the first keyframe: go to the start instead.
-            if av_seek_frame(context, -1, Int64(startTime * Double(FFmpeg.timeBase)), AVSEEK_FLAG_BACKWARD) < 0 {
+            if av_seek_frame(context, -1, SafeMath.clampedInt64(startTime * Double(FFmpeg.timeBase), rounding: .towardZero), AVSEEK_FLAG_BACKWARD) < 0 {
                 throw PlaybackError.engine("seek failed: \(FFmpeg.message(result))")
             }
         }

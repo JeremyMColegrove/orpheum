@@ -13,6 +13,8 @@ struct AddToPlaylistSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.metrics) private var metrics
     @State private var choices: [PlaylistsModel.Choice]?
+    @State private var loadError: AlertContent?
+    @State private var attempt = 0
     @State private var query = ""
     @State private var creating = false
 
@@ -48,6 +50,9 @@ struct AddToPlaylistSheet: View {
                             .disabled(choice.alreadyHoldsAll)
                             .accessibilityHint(choice.alreadyHoldsAll ? "" : "Adds \(subject) to this playlist")
                         }
+                    } else if let loadError {
+                        // New Playlist above still works; only the list couldn't be read.
+                        InlineErrorRow("\(loadError.title). \(loadError.displayMessage)") { attempt += 1 }
                     } else {
                         HStack { Spacer(); ProgressView(); Spacer() }
                     }
@@ -71,7 +76,16 @@ struct AddToPlaylistSheet: View {
                 }
             }
             .newPlaylistAlert(isPresented: $creating, library: library, items: items) { _ in dismiss() }
-            .task { choices = await library.playlists.choices(for: items) }
+            .task(id: attempt) {
+                loadError = nil
+                do {
+                    choices = try await library.playlists.choices(for: items)
+                } catch is CancellationError {
+                } catch {
+                    ErrorReporter.shared.record(error, context: "Playlists.choices", shown: true)
+                    loadError = .forError(error)
+                }
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import LibraryStore
 import MediaCore
@@ -26,6 +27,9 @@ public final class BrowseModel {
     /// Matches in the cache (before merging copies on several servers).
     public private(set) var total = 0
     public private(set) var hasLoaded = false
+    /// The last read of the cache failed; the grid says so (with Try Again) instead of an empty
+    /// state. Nil once a read works.
+    public private(set) var loadError: AlertContent?
     public private(set) var genres: [String] = []
 
     private let store: LibraryStore
@@ -98,16 +102,24 @@ public final class BrowseModel {
             // Assign only what changed: each assignment redraws the grid.
             if page.total != total { total = page.total }
             if merged != items { items = merged }
+            if loadError != nil { loadError = nil }
             if !hasLoaded { hasLoaded = true }
             // The scope's genres don't depend on the text or the options: read them once, and
             // again when the cache changes (not while a genre is picked, so the menu holds still).
             if !genresLoaded || (cacheChanged && options.genre == nil) {
                 genresLoaded = true
-                let found = (try? await store.genres(matching: scope)) ?? []
-                if found != genres { genres = found }
+                do {
+                    let found = try await store.genres(matching: scope)
+                    if found != genres { genres = found }
+                } catch {
+                    // Only the genre menu goes without; the grid is fine. Read again next time.
+                    genresLoaded = false
+                    ErrorReporter.shared.record(error, context: "Browse.genres")
+                }
             }
         } catch {
-            Self.logger.error("Couldn't read the cache: \(String(describing: error), privacy: .public)")
+            ErrorReporter.shared.record(error, context: "Browse.reload", shown: items.isEmpty)
+            loadError = .forError(error)
             if !hasLoaded { hasLoaded = true }
         }
     }
@@ -134,7 +146,8 @@ public final class BrowseModel {
             items += merge(rows)
             if rows.isEmpty { total = loadedRows }
         } catch {
-            Self.logger.error("Couldn't read the cache: \(String(describing: error), privacy: .public)")
+            // The next row to appear asks again.
+            ErrorReporter.shared.record(error, context: "Browse.nextPage")
         }
     }
 

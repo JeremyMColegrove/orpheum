@@ -33,7 +33,7 @@ struct PlayerFailureView: View {
     let close: () -> Void
 
     var body: some View {
-        StatusPanel(systemImage: "exclamationmark.triangle", title: alert.title, message: alert.message) {
+        StatusPanel(systemImage: "exclamationmark.triangle", title: alert.title, message: alert.displayMessage) {
             if let retryTitle = alert.retryTitle {
                 Button(retryTitle, action: retry)
                     .glassButton()

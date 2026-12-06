@@ -604,7 +604,7 @@ enum ServerStatusText {
         case let .unavailable(message): return message
         case let .online(kind):
             if sync == .syncing { return "Syncing…" }
-            if case .failed = sync { return "Last sync failed" }
+            if case let .failed(message) = sync { return "Last sync failed: \(message)" }
             switch kind {
             case .local: return "Local"
             case .remote: return "Remote"

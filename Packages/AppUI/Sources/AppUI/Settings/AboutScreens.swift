@@ -1,3 +1,4 @@
+import AppCore
 import DesignSystem
 import Foundation
 import SwiftUI
@@ -34,10 +35,17 @@ enum Legal {
 
     /// Every component, in the file's order (LGPL ones first).
     static let components: [Acknowledgement] = {
-        guard let url = Bundle.module.url(forResource: "acknowledgements", withExtension: "json", subdirectory: "Legal"),
-              let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode(List.self, from: data) else { return [] }
-        return list.components
+        // Bundled with the app: missing or unreadable is a packaging bug, caught in Debug.
+        do {
+            guard let url = Bundle.module.url(forResource: "acknowledgements", withExtension: "json", subdirectory: "Legal") else {
+                ErrorReporter.shared.expected("Legal/acknowledgements.json is not in the bundle", context: "About.acknowledgements")
+                return []
+            }
+            return try JSONDecoder().decode(List.self, from: Data(contentsOf: url)).components
+        } catch {
+            ErrorReporter.shared.expected("Legal/acknowledgements.json unreadable: \(error)", context: "About.acknowledgements")
+            return []
+        }
     }()
 
     static func component(_ id: String) -> Acknowledgement? { components.first { $0.id == id } }
@@ -53,9 +61,16 @@ enum Legal {
     private static func text(_ file: String, in folder: String) -> String? {
         let name = (file as NSString).deletingPathExtension
         let ext = (file as NSString).pathExtension
-        guard let url = Bundle.module.url(forResource: name, withExtension: ext.isEmpty ? nil : ext, subdirectory: folder)
-        else { return nil }
-        return try? String(contentsOf: url, encoding: .utf8)
+        guard let url = Bundle.module.url(forResource: name, withExtension: ext.isEmpty ? nil : ext, subdirectory: folder) else {
+            ErrorReporter.shared.expected("\(folder)/\(file) is not in the bundle", context: "About.text")
+            return nil
+        }
+        do {
+            return try String(contentsOf: url, encoding: .utf8)
+        } catch {
+            ErrorReporter.shared.expected("\(folder)/\(file) unreadable: \(error)", context: "About.text")
+            return nil
+        }
     }
 }
 
@@ -114,7 +129,10 @@ enum LegalText {
 
 /// Settings > About.
 struct AboutSettingsSections: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
+        @Bindable var settings = model.settings
         Section {
             LabeledContent("Version", value: AppVersion.display)
             #if os(tvOS)
@@ -134,6 +152,14 @@ struct AboutSettingsSections: View {
             RouteLink("Privacy Policy", route: .legal(.privacyPolicy), isRow: true)
             RouteLink("Terms of Use", route: .legal(.termsOfUse), isRow: true)
             RouteLink("Acknowledgements", route: .legal(.acknowledgements), isRow: true)
+        }
+        Section {
+            Toggle("Share diagnostics", isOn: $settings.shareDiagnostics)
+            RouteLink("Recent Problems", route: .diagnostics, isRow: true)
+        } header: {
+            Text("Diagnostics")
+        } footer: {
+            SettingsFooter("When something goes wrong, Orpheum sends the developer a report of the error and its recent log through iCloud, with sign-in tokens, addresses and names removed, so it can be fixed. Nothing is sent while everything works.")
         }
     }
 }

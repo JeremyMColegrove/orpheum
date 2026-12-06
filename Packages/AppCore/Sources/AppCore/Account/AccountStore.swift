@@ -31,7 +31,14 @@ public struct AccountStore: Sendable {
     /// The saved session, or nil if there is none or it can't be read.
     public func load() throws -> AccountSession? {
         guard let json = try store.string(for: Key.session) else { return nil }
-        return try? JSONDecoder().decode(AccountSession.self, from: Data(json.utf8))
+        do {
+            return try JSONDecoder().decode(AccountSession.self, from: Data(json.utf8))
+        } catch {
+            // Damaged or from another version: signed out, so the user signs in again. Recorded,
+            // as an unexpected sign-out is otherwise a mystery.
+            ErrorReporter.shared.record(error, context: "Account.load")
+            return nil
+        }
     }
 
     public func save(_ session: AccountSession) throws {

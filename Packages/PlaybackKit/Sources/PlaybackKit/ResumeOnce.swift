@@ -5,12 +5,15 @@ import Foundation
 @MainActor
 final class ResumeOnce<Value: Sendable> {
     private var continuation: CheckedContinuation<Value, Error>?
+    /// The deadline's timer, cancelled once answered (it would otherwise sleep on to its end).
+    private var deadline: Task<Void, Never>?
 
     var isPending: Bool { continuation != nil }
 
-    /// Suspends until `resume` is called, or throws `timeoutError` after `timeout`. With no
-    /// `timeout` it waits as long as it takes (a server conversion that is slow to start): only an
-    /// answer, or the task's cancellation (`CancellationError`), ends it.
+    /// Suspends until `resume` is called, or throws `timeoutError` after `timeout` (nil: no
+    /// deadline). Cancelling the waiting task always ends it at once with `CancellationError`: a
+    /// closed player, a dropped switch or a newer choice never waits out a deadline (Back during a
+    /// slow conversion used to wait as long as the server took).
     static func wait(timeout: Duration?, timeoutError: PlaybackError,
                      _ start: (ResumeOnce<Value>) -> Void) async throws -> Value {
         let once = ResumeOnce<Value>()
@@ -18,29 +21,33 @@ final class ResumeOnce<Value: Sendable> {
             try await withCheckedThrowingContinuation { continuation in
                 once.continuation = continuation
                 if let timeout {
-                    Task { @MainActor in
+                    once.deadline = Task { @MainActor in
                         try? await Task.sleep(for: timeout)
+                        guard !Task.isCancelled else { return }
                         once.resume(throwing: timeoutError)
                     }
                 }
                 start(once)
             }
         } onCancel: {
-            // With a deadline the wait ends by itself, as it always has; without one, cancelling is
-            // the way out (a closed player or a dropped switch must not wait forever).
-            guard timeout == nil else { return }
             Task { @MainActor in once.resume(throwing: CancellationError()) }
         }
     }
 
     func resume(returning value: Value) {
         continuation?.resume(returning: value)
-        continuation = nil
+        finish()
     }
 
     func resume(throwing error: Error) {
         continuation?.resume(throwing: error)
+        finish()
+    }
+
+    private func finish() {
         continuation = nil
+        deadline?.cancel()
+        deadline = nil
     }
 }
 
@@ -52,10 +59,14 @@ enum Timeouts {
     /// Opening a file: covers a slow server answering the first request.
     static let load: Duration = .seconds(30)
 
-    /// The deadline for opening `source`: none for a server conversion, which can take a long
-    /// time to start; it fails only on an error the engine reports.
-    static func load(for source: PlayerSource) -> Duration? {
-        source.isServerConversion ? nil : load
+    /// Opening a server conversion: the server may take a while to start converting (5.8 s on the
+    /// owner's server; longer for a 4K file with a subtitle burned in), but not forever. Without a
+    /// deadline a server that never answered left the spinner up for good.
+    static let conversionLoad: Duration = .seconds(90)
+
+    /// The deadline for opening `source`: a long one for a server conversion.
+    static func load(for source: PlayerSource) -> Duration {
+        source.isServerConversion ? conversionLoad : load
     }
     static let seek: Duration = .seconds(10)
     static let command: Duration = .seconds(30)

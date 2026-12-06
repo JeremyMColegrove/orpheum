@@ -124,6 +124,19 @@ public final class PlaybackSession {
     public private(set) var nextUpAutoplayAt: TimeInterval?
     /// The marker just jumped over by auto-skip, while its "Watch" undo is offered (about 5 s).
     public private(set) var autoSkipped: Marker?
+    /// A subtitle the session chose itself (the preferred or forced one at the start, or the one
+    /// carried over to a new stream) that couldn't be loaded. The player tells the user and calls
+    /// `clearStartSubtitleFailure()`.
+    public struct StartSubtitleFailure: @unchecked Sendable {
+        public let stream: MediaStream
+        public let error: Error
+    }
+    public private(set) var startSubtitleFailure: StartSubtitleFailure?
+    public func clearStartSubtitleFailure() { startSubtitleFailure = nil }
+
+    /// Why watch progress isn't being saved on the server (it refused us, or reports keep failing);
+    /// nil while it is. Not observed: the player checks it on its regular tick.
+    public var progressProblem: Error? { progress.problem }
     /// The player's state, position and length, kept current from its events (for the UI).
     public private(set) var state: PlayerState = .idle
     public private(set) var currentTime: TimeInterval = 0
@@ -585,7 +598,14 @@ public final class PlaybackSession {
         player.setSubtitleStyle(subtitleStyle)
         if let subtitleCanvasSize { player.setSubtitleCanvasSize(subtitleCanvasSize) }
         let subtitle = plan.subtitles.streamID.flatMap { id in subtitleStreams.first { $0.id == id } }
-        try? await selectSubtitleTrack(subtitle, on: player)
+        do {
+            try await selectSubtitleTrack(subtitle, on: player)
+        } catch is CancellationError {
+        } catch {
+            // Playback goes on without it; the player tells the user (with Try Again).
+            Self.logger.error("The starting subtitle couldn't be loaded: \(String(describing: error), privacy: .public)")
+            if let subtitle { startSubtitleFailure = StartSubtitleFailure(stream: subtitle, error: error) }
+        }
         observe(player)
     }
 
@@ -629,20 +649,28 @@ public final class PlaybackSession {
         await seek(to: target)
     }
 
-    /// Reports the final position and releases the player.
+    /// Releases the player, then reports the final position.
+    ///
+    /// Everything local stops before anything waits on the network: a switch or reopen under way
+    /// (a subtitle burned into a new conversion, say) is cancelled and cleans up its own player,
+    /// and the player stops, so a server that has stopped answering can't keep any of it going
+    /// after Back.
     public func stop() async {
         // First: a session whose file never opened has no player, but may have set the rate.
         outputRate?.restore()
         dropHeldEvents()
+        switcher.stop()
         guard let player else { return }
         stopObserving()
-        await report(.stopped, position: player.currentTime)
+        let position = player.currentTime
+        let length = player.duration
+        let previous = swapTranscode(nil)   // before the player stops: it reads the TV mode
         player.stop()
-        switcher.stop()
-        if let previous = swapTranscode(nil) { await backend.stopTranscode(previous) }
         self.player = nil
         state = .idle
         subtitle = nil
+        await report(.stopped, position: position, duration: length)
+        if let previous { await backend.stopTranscode(previous) }
     }
 
     /// Decoded audio only: a bitstream (passthrough) goes to the receiver as it is, at its own rate,
@@ -977,8 +1005,12 @@ public final class PlaybackSession {
         }
         do {
             try await player.selectSubtitleTrack(trackID)
-        } catch let error as PlaybackError {
-            throw SessionError.playback(error)
+        } catch {
+            // The engine cleared the old subtitle before trying the new one: the menu shows what
+            // is on screen (none), not the track that was showing before.
+            if request == subtitleRequest, self.player === player, player.selectedSubtitleTrack == nil { selectedSubtitle = nil }
+            if let error = error as? PlaybackError { throw SessionError.playback(error) }
+            throw error
         }
         // A newer selection (or another engine) came while this one loaded: that one stands.
         guard request == subtitleRequest, self.player === player else { return }
@@ -1105,10 +1137,10 @@ public final class PlaybackSession {
         }
     }
 
-    private func report(_ state: PlaybackProgress.State, position: TimeInterval) async {
+    private func report(_ state: PlaybackProgress.State, position: TimeInterval, duration: TimeInterval? = nil) async {
         // Extras aren't library items (Plex's online trailers have no metadata to update).
         guard let item = detail?.item, item.extraKind == nil else { return }
-        await progress.report(state, item: item, position: position, duration: player?.duration ?? item.duration ?? 0,
+        await progress.report(state, item: item, position: position, duration: duration ?? player?.duration ?? item.duration ?? 0,
                               playSessionID: playbackSessionID)
     }
 }
@@ -1206,7 +1238,15 @@ extension PlaybackSession: QualitySwitchHost {
                 if let audio { selectAudioTrack(audio, on: next) }
                 next.setSubtitleOffset(offset)
                 let offered = part.streams.filter { $0.kind == .subtitle && plan.subtitles.offered.contains($0.id) }
-                try? await next.selectSubtitleTrack(subtitle.flatMap { Self.trackID(for: $0, offered: offered, on: next) })
+                do {
+                    try await next.selectSubtitleTrack(subtitle.flatMap { Self.trackID(for: $0, offered: offered, on: next) })
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // The new stream plays on without it; the player tells the user.
+                    Self.logger.error("The subtitle couldn't be carried over: \(String(describing: error), privacy: .public)")
+                    if let subtitle { startSubtitleFailure = StartSubtitleFailure(stream: subtitle, error: error) }
+                }
             }
             next.setSubtitleStyle(subtitleStyle)
             if let subtitleCanvasSize { next.setSubtitleCanvasSize(subtitleCanvasSize) }

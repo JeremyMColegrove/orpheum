@@ -90,7 +90,7 @@ import Testing
 
     @Test func failureToCreateCodeEndsWithError() async {
         let server = StubServer { _ in .failure(.notConnectedToInternet) }
-        await #expect(throws: MediaError.serverUnreachable) { try await Self.collect(Self.signIn(server)) }
+        await #expect(throws: MediaError.offline) { try await Self.collect(Self.signIn(server)) }
     }
 
     @Test func cancellingStopsPolling() async throws {

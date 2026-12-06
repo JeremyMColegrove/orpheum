@@ -6,5 +6,15 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Error reports to the developer (DiagnosticsUploader, docs/diagnostics.md): the public
+	     database of this container. Info.plist's OrpheumDiagnosticsContainer must name it too. -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.$(BUNDLE_ID_PREFIX)</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
 </dict>
 </plist>

@@ -185,6 +185,31 @@ import Testing
         #expect(try reader.bits(3) == 0b101)
     }
 
+    /// Crafted RPUs carry exp-Golomb values up to 2^64-2. Writing them back (and doubling a signed
+    /// one) used to overflow and trap; the extremes must round-trip.
+    @Test func expGolombExtremesRoundTripWithoutTrapping() throws {
+        let unsigned: [UInt64] = [UInt64.max - 1, 1 << 63]
+        let signed: [Int64] = [Int64.max, -Int64.max, Int64.max / 2 + 1]
+        var writer = BitWriter()
+        for value in unsigned { writer.ue(value) }
+        for value in signed { writer.se(value) }
+        writer.alignWithZeroes()
+        var reader = BitReader(writer.bytes)
+        for value in unsigned { #expect(try reader.ue() == value) }
+        for value in signed { #expect(try reader.se() == value) }
+    }
+
+    /// `coefficient_log2_denom` is read before the header is validated; a huge one used to trap in
+    /// `Int(_:)`. A crafted RPU must be rejected (and the packet's RPU dropped), never crash.
+    @Test func hugeCoefficientDenominatorIsRejected() throws {
+        var rpu = try DolbyVisionRPU(nalUnit: try #require(Self.artRPUs().first))
+        try #require(rpu.header.coefficientDataType == 0)
+        for denominator: UInt64 in [24, 1 << 40, UInt64.max - 1] {
+            rpu.header.coefficientLog2Denom = denominator
+            #expect(throws: DolbyVisionRPU.ParseError.self) { try DolbyVisionRPU(nalUnit: rpu.nalUnit()) }
+        }
+    }
+
     @Test func crcIsMPEG2() {
         // The standard check value of CRC-32/MPEG-2.
         #expect(CRC32MPEG2.checksum(Array("123456789".utf8)) == 0x0376_E6E7)

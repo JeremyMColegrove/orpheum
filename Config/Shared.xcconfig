@@ -3,6 +3,10 @@
 
 BUNDLE_ID_PREFIX = app.orpheum
 
+// The CloudKit container error reports go to (docs/diagnostics.md). Matches the apps' iCloud
+// entitlement on all three apps (Debug and Release), so every build needs a signing team.
+ORPHEUM_DIAGNOSTICS_CONTAINER = iCloud.$(BUNDLE_ID_PREFIX)
+
 // Without a team, macOS builds are ad-hoc signed ("Sign to Run Locally").
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_IDENTITY = -

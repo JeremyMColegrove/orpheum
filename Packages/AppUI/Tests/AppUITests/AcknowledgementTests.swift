@@ -40,7 +40,9 @@ import Testing
 
     /// PRIVACY.md is the privacy policy URL in App Store Connect; the app shows the same text.
     @Test func bundledPrivacyPolicyIsTheRepositoryPolicy() throws {
-        #expect(Legal.privacyPolicy.contains("collects nothing"))
+        // Says what error reports carry and how to turn them off (DiagnosticsUploader).
+        #expect(Legal.privacyPolicy.contains("## Error reports"))
+        #expect(Legal.privacyPolicy.contains("Share diagnostics"))
         #expect(Legal.privacyPolicy == (try Self.repoFile("PRIVACY.md")))
     }
 

@@ -44,7 +44,7 @@ struct DetailScreen: View {
         .overlay {
             if item == nil {
                 if let error = model.loadError, !model.isLoading {
-                    StatusPanel(systemImage: "exclamationmark.triangle", title: error.title, message: error.message) {
+                    StatusPanel(systemImage: "exclamationmark.triangle", title: error.title, message: error.displayMessage) {
                         Button("Try Again") { Task { await model.load() } }
                             .actionButton(.primary, fillsWidth: true)
                     }
@@ -455,6 +455,13 @@ private struct EpisodeList: View {
     @Environment(\.metrics) private var metrics
 
     var body: some View {
+        // The server couldn't be asked: say so (saved episodes, if any, still show below).
+        if let error = model.episodesError {
+            InlineErrorRow(episodes.isEmpty ? "Couldn't load the episodes. \(error.message)" : "Couldn't refresh the episodes.") {
+                Task { await model.reloadEpisodes() }
+            }
+            .padding(.horizontal, metrics.screenMargin)
+        }
         if metrics.layout == .compact {
             VStack(alignment: .leading, spacing: 14) {
                 if let title { SectionTitle(title) }

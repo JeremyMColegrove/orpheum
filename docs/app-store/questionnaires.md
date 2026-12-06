@@ -4,17 +4,35 @@ The answers are the same for all three platforms.
 
 ## App Privacy ("nutrition label")
 
-**Data collection: "No, we do not collect data from this app."** → the page shows *Data Not Collected*.
+**Data collection: "Yes, we collect data from this app"** (since 2026-12-05: error reports,
+`docs/diagnostics.md`). Choose these three types, all under **Diagnostics**:
 
-Why that's right: Apple counts data as collected when it leaves the device and the developer (or a
-partner of the developer) can access it. Orpheum has no server, analytics, crash SDK or ads
-(checked in the code: the only hosts are plex.tv and the user's own servers). Data the user sends to
-their own Plex account and servers goes to a service they chose and signed in to, not to us or a
-partner of ours. This matches `Apps/Shared/PrivacyInfo.xcprivacy` (no collected data types, no
-tracking) and `PRIVACY.md`. Apple's own opt-in crash reports don't count.
+| Data type | Linked to the user? | Used for tracking? | Purpose |
+| --- | --- | --- | --- |
+| Crash Data | No | No | App Functionality |
+| Performance Data | No | No | App Functionality |
+| Other Diagnostic Data | No | No | App Functionality |
 
-If you ever add crash reporting, analytics or iCloud sync through a service of your own, this answer
-and the privacy manifest must change in the same release.
+The page then shows *Data Not Linked to You: Diagnostics*.
+
+Why that's right:
+- **Collected:** reports leave the device for the developer's CloudKit container, so they count,
+  even though they can be turned off (Apple's "optional disclosure" exemption needs the user to
+  start each sending, and these are automatic).
+- **Types:** the error, its description and the app's log are *Other Diagnostic Data*; MetricKit
+  crash payloads are *Crash Data*; hang, CPU and disk-write payloads are *Performance Data*.
+- **Not linked:** reports carry no account, name, email, server, address or media title
+  (`Redaction.scrub`), and no device or advertising identifier; the `session` field is random per
+  launch. CloudKit stores the record's creator as a container-specific random ID for the iCloud
+  account, from which the developer can't learn who it is; it's never matched with anything.
+- **Not tracking, no other purposes:** used only to fix the app (App Functionality); not combined
+  with other data, not shared, not used for analytics or ads.
+
+Nothing else is collected: the only other hosts are plex.tv and the user's own servers, which the
+user chose and signed in to. This matches `Apps/Shared/PrivacyInfo.xcprivacy` and `PRIVACY.md`.
+
+If reports ever carry more (a user or device identifier, titles, settings), this answer, the
+manifest and the policy change in the same release.
 
 ## Age rating
 

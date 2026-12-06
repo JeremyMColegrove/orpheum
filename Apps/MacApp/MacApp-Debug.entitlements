@@ -6,6 +6,16 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Error reports to the developer (DiagnosticsUploader, docs/diagnostics.md). Needs a signing
+	     team (Config/Local.xcconfig); an ad-hoc build with this entitlement won't launch. -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.$(BUNDLE_ID_PREFIX)</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
 	<!-- Debug only: lets the app write ~/Library/Application Support/OrpheumDev/session.json for the integration tests. -->
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
 	<array>

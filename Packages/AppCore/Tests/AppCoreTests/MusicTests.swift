@@ -416,7 +416,7 @@ func song(_ number: Int, album: String = "a1", disc: Int = 1, server: String = "
             state.children[newer.id] = [song(1, album: "a2")]
         }
         let library = try await library(server, music: MusicBox())
-        let songs = await library.music.tracks(of: artist)
+        let songs = try await library.music.tracks(of: artist)
         #expect(songs.map(\.id.key) == ["ta1-1-5", "ta1-2-1", "ta1-2-2", "ta2-1-1"])
     }
 }

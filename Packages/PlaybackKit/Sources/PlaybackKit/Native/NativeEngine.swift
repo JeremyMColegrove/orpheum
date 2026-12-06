@@ -172,7 +172,7 @@ public final class NativeEngine: PlayerAdapter {
         subtitles.pipeline = pipeline
         let info: NativePipeline.OpenInfo
         do {
-            info = try await ResumeOnce<NativePipeline.OpenInfo>.wait(timeout: Timeouts.load(for: source).map { $0 + .seconds(5) },
+            info = try await ResumeOnce<NativePipeline.OpenInfo>.wait(timeout: Timeouts.load(for: source) + .seconds(5),
                                                                        timeoutError: .openTimedOut) { once in
                 openWaiter = once
                 pipeline.start(url: source.source.url, headers: source.source.headers) { info in NativeTracks.defaultAudio(info) }
@@ -187,6 +187,8 @@ public final class NativeEngine: PlayerAdapter {
             subtitles.pipeline = nil
             core.detach()
             loadID += 1
+            // Closed or replaced while opening: not the file's fault, and no failure to report.
+            if error is CancellationError { throw error }
             throw fail(error as? PlaybackError ?? .cannotOpen(error.localizedDescription))
         }
         openWaiter = nil
@@ -476,6 +478,18 @@ public final class NativeEngine: PlayerAdapter {
             // Often the system interrupting the renderer (background, display change): a flush and
             // re-seek brings it back. `recoverVideo` fails playback when it keeps happening.
             let reason = displayLayer.sampleBufferRenderer.error?.localizedDescription ?? "the video renderer failed"
+            if state == .loading {
+                fail(.engine(reason))
+            } else {
+                recoverVideo(reason)
+            }
+            return
+        }
+        if audioRenderer.status == .failed {
+            // Never noticed before: the picture played on in silence. A failed renderer must be
+            // flushed to be used again, which re-sending from here does; it fails playback (so the
+            // user is told) when it keeps happening.
+            let reason = "audio output failed: \(audioRenderer.error?.localizedDescription ?? "unknown error")"
             if state == .loading {
                 fail(.engine(reason))
             } else {

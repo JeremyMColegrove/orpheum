@@ -41,9 +41,14 @@ struct HomeScreen: View {
                             }
                     }
                     if model.hasLoaded && model.rows.isEmpty {
-                        StatusPanel(systemImage: "sparkles.tv", title: "Nothing Here Yet",
-                                    message: "Titles appear here once your libraries have synced.")
-                            .frame(height: 360)
+                        if let error = model.loadError {
+                            ErrorPanel(error) { Task { await model.reload() } }
+                                .frame(height: 360)
+                        } else {
+                            StatusPanel(systemImage: "sparkles.tv", title: "Nothing Here Yet",
+                                        message: "Titles appear here once your libraries have synced.")
+                                .frame(height: 360)
+                        }
                     }
                 }
                 .padding(.bottom, metrics.screenMarginVertical * 2)

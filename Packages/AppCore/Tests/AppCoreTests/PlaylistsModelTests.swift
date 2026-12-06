@@ -92,12 +92,12 @@ import Testing
         _ = server.seed("Films", kind: .video)
         await model.reload()
 
-        let albumChoices = await model.choices(for: [Self.album])
+        let albumChoices = try await model.choices(for: [Self.album])
         #expect(Set(albumChoices.map(\.playlist.title)) == ["Full", "Part"], "no smart or video playlists")
         #expect(albumChoices.first { $0.id == full.id }?.alreadyHoldsAll == true)
         #expect(albumChoices.first { $0.id == part.id }?.alreadyHoldsAll == false)
 
-        let songChoices = await model.choices(for: [Self.song("a1")])
+        let songChoices = try await model.choices(for: [Self.song("a1")])
         #expect(songChoices.allSatisfy { $0.alreadyHoldsAll })
         _ = smart
     }
