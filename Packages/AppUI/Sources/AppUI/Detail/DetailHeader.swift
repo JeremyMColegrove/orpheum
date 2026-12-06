@@ -218,6 +218,7 @@ private struct DetailActions: View {
         if model.sources.count > 1 {
             VersionMenu(model: model)
         }
+        DownloadButton(item: item)
     }
 }
 

@@ -14,5 +14,9 @@ struct OrpheumiOSApp: App {
                 .environment(model)
                 .task { await model.start() }
         }
+        // Downloads finish while the app is suspended: the system wakes it to hand them over.
+        .backgroundTask(.urlSession(BackgroundDownloads.identifier)) {
+            await BackgroundDownloads.deliverEvents()
+        }
     }
 }

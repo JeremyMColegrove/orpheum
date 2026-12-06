@@ -67,6 +67,10 @@ public final class AppModel {
     /// Where to share the session with integration tests (Debug macOS builds only); nil disables it.
     private let developerSessionDirectory: URL?
     private let makeStore: @Sendable () -> LibraryStore?
+    /// Gives a new library its downloads; nil where they aren't offered.
+    private let makeDownloads: @MainActor (LibraryModel) -> DownloadManager?
+    /// The last account's downloads being erased; the next library waits for it.
+    private var downloadsErasing: Task<Void, Never>?
     private let playback: PlaybackFactory
     private var store: LibraryStore?
     private var storeOpening: Task<LibraryStore?, Never>?
@@ -79,12 +83,14 @@ public final class AppModel {
     ///   - makeStore: opens the library cache (on first sign-in); nil or a failure uses one in memory.
     public init(provider: any AccountProvider, accounts: AccountStore, developerSessionDirectory: URL? = nil,
                 settings: AppSettings? = nil, makeStore: @escaping @Sendable () -> LibraryStore? = { nil },
+                makeDownloads: @escaping @MainActor (LibraryModel) -> DownloadManager? = { _ in nil },
                 playback: PlaybackFactory = .live) {
         self.provider = provider
         self.accounts = accounts
         self.developerSessionDirectory = developerSessionDirectory
         self.settings = settings ?? AppSettings(store: InMemorySettingsStore())
         self.makeStore = makeStore
+        self.makeDownloads = makeDownloads
         self.playback = playback
     }
 
@@ -107,9 +113,11 @@ public final class AppModel {
             return
         }
         await storeErasing?.value
+        await downloadsErasing?.value
         // Signed out, or in as someone else, while the cache opened (a refreshed account keeps its token).
         guard self.session?.token == session.token, library == nil else { return }
         let library = LibraryModel(session: session, provider: provider, store: store, settings: settings, playback: playback)
+        if let downloads = makeDownloads(library) { library.attachDownloads(downloads) }
         library.onUnauthorized = { [weak self] in self?.signOut() }
         self.library = library
         Task { await library.start() }
@@ -129,11 +137,26 @@ public final class AppModel {
     }
 
     private func closeLibrary() {
+        eraseDownloads()
         library?.shutDown()
         library = nil
         settings.clearAccountData()
         // The next account must not see this one's titles.
         eraseStore()
+    }
+
+    /// Deletes the signed-in user's downloads: another account or household user may not see what
+    /// they kept (and may not have access to it).
+    @discardableResult
+    private func eraseDownloads() -> Task<Void, Never>? {
+        guard let downloads = library?.downloads else { return nil }
+        let previous = downloadsErasing
+        let task = Task {
+            await previous?.value
+            await downloads.eraseAll()
+        }
+        downloadsErasing = task
+        return task
     }
 
     /// Erases the cache once it's open: also one still opening (signed out during the open),
@@ -260,6 +283,7 @@ public final class AppModel {
         guard let current = session else { return }
         let switched = try await provider.switchUser(to: user, pin: pin, from: current)
         guard session == current else { return }  // signed out meanwhile
+        eraseDownloads()
         library?.shutDown()
         library = nil
         settings.clearAccountData()

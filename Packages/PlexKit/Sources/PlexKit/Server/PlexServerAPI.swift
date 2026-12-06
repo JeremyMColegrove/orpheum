@@ -203,6 +203,15 @@ struct PlexServerAPI: MediaServerBackend {
         return error
     }
 
+    /// The part's file with the token and client identity as headers (byte ranges work with the
+    /// token in a header, verified), so the URL itself carries no credential.
+    func downloadSource(for part: MediaPart) async throws -> PlaybackSource {
+        // Online extras live on another host: never send the server's token there.
+        guard Self.externalURL(part.key) == nil else { throw MediaError.unsupported }
+        let request = Endpoint.request(self, part.key)
+        return PlaybackSource(url: request.url, headers: http.client.plexHeaders(token: token).filter { $0.key != "Accept" })
+    }
+
     func subtitleURL(for stream: MediaStream) -> URL? {
         stream.key.map { url(path: $0, query: []) }
     }

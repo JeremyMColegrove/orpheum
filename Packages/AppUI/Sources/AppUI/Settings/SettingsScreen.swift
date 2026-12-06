@@ -15,15 +15,21 @@ import SwiftUI
 
 /// The settings categories, in order.
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case general, playback, subtitles, about
+    case general, playback, subtitles, downloads, about
 
     var id: Self { self }
+
+    /// The categories this device shows (no downloads on Apple TV).
+    static var shown: [SettingsCategory] {
+        allCases.filter { $0 != .downloads || DownloadManager.isSupported }
+    }
 
     var title: String {
         switch self {
         case .general: "General"
         case .playback: "Playback"
         case .subtitles: "Subtitles"
+        case .downloads: "Downloads"
         case .about: "About"
         }
     }
@@ -33,6 +39,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .playback: "play.rectangle"
         case .subtitles: "captions.bubble"
+        case .downloads: "arrow.down.circle"
         case .about: "info.circle"
         }
     }
@@ -57,7 +64,7 @@ struct SettingsScreen: View {
     private var categoryList: some View {
         SettingsPage(title: "Settings", side: .symbol("gearshape")) {
             Section {
-                ForEach(SettingsCategory.allCases) { category in
+                ForEach(SettingsCategory.shown) { category in
                     // Through the shell's routes, like every other page (see `SettingsChoiceScreen`).
                     RouteLink(.settingsCategory(category), isRow: true) {
                         Label(category.title, systemImage: category.systemImage)
@@ -92,6 +99,7 @@ struct SettingsSections: View {
         case .general: GeneralSettingsSections()
         case .playback: PlaybackSettingsSections()
         case .subtitles: SubtitleSettingsSections(showsPreview: inlinePreview)
+        case .downloads: DownloadSettingsSections()
         case .about: AboutSettingsSections()
         }
     }
@@ -151,7 +159,7 @@ private struct SettingsSidebarPage: View {
     var body: some View {
         HStack(spacing: 0) {
             List(selection: $selection) {
-                ForEach(SettingsCategory.allCases) { category in
+                ForEach(SettingsCategory.shown) { category in
                     Label(category.title, systemImage: category.systemImage)
                         .tag(category)
                 }

@@ -85,6 +85,13 @@ public final class AppSettings {
             .flatMap { Self.controlsHideDelays.contains($0) ? $0 : nil } ?? Self.defaultControlsHideDelay
         mode = store.value(AppMode.self, forKey: Keys.mode) ?? .watch
         shareDiagnostics = store.value(Bool.self, forKey: Keys.shareDiagnostics) ?? true
+        downloadsOverCellular = store.value(Bool.self, forKey: Keys.downloadsOverCellular) ?? false
+    }
+
+    /// Downloads may use cellular data (and personal hotspots, Low Data Mode); otherwise they wait
+    /// for Wi-Fi or a wired network.
+    public var downloadsOverCellular: Bool {
+        didSet { store.setValue(downloadsOverCellular, forKey: Keys.downloadsOverCellular) }
     }
 
     /// Send the developer a report when something goes wrong (on by default):
@@ -219,6 +226,7 @@ public final class AppSettings {
         static let offerLowerQuality = "playback.offerLowerQuality"
         static let controlsHideDelay = "playback.controlsHideDelay"
         static let shareDiagnostics = "privacy.shareDiagnostics"
+        static let downloadsOverCellular = "downloads.overCellular"
         static func series(_ id: ItemID) -> String { "playback.series.\(id)" }
         static func offset(_ id: ItemID) -> String { "playback.subtitleOffset.\(id)" }
         static func item(_ id: ItemID) -> String { "playback.item.\(id)" }

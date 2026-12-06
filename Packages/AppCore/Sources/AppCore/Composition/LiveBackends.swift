@@ -44,7 +44,8 @@ public extension AppModel {
                     ErrorReporter.shared.record(error, context: "App.openCache")
                     return nil
                 }
-            }
+            },
+            makeDownloads: DownloadManager.live(settings: settings)
         )
     }
 }

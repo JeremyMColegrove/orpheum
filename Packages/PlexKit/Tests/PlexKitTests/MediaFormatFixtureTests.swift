@@ -121,4 +121,17 @@ import Testing
         #expect(source.headers.isEmpty)
         #expect(server.requests.first?.value(forHTTPHeaderField: "Range") == "bytes=0-0")
     }
+
+    @Test func downloadSourceCarriesTheTokenInAHeaderOnly() async throws {
+        let source = try await PlexServerAPI.stub().downloadSource(for: MediaPart(id: "1", key: "/library/parts/1/2/file.mkv"))
+        #expect(source.url.absoluteString == "https://pms.test:32400/library/parts/1/2/file.mkv")
+        #expect(source.headers["X-Plex-Token"] == "server-token")
+        #expect(source.headers["X-Plex-Client-Identifier"] == PlexFixtures.client.clientIdentifier)
+    }
+
+    @Test func onlineExtrasAreNotDownloaded() async {
+        await #expect(throws: MediaError.unsupported) {
+            try await PlexServerAPI.stub().downloadSource(for: MediaPart(id: "1", key: "https://cdn.test/trailer.mp4"))
+        }
+    }
 }

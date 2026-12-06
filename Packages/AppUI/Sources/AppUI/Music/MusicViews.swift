@@ -54,6 +54,7 @@ struct QueueMenuItems: View {
         Button { Task { await library.music.playNext(item) } } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button { Task { await library.music.addToQueue(item) } } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         AddToPlaylistMenuItem(items: [item])
+        DownloadMenuItems(item: item)
     }
 }
 

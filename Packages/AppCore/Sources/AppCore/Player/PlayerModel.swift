@@ -366,7 +366,7 @@ public final class PlayerModel: Identifiable {
         defer { signposter.endInterval("Open player", opening) }
         do {
             let backend = try await signposter.interval("Backend") {
-                try await library.backend(for: request.item.serverID)
+                try await library.playbackBackend(for: request.item.serverID)
             }
             self.backend = backend
             let detail: MediaItemDetail
@@ -414,8 +414,13 @@ public final class PlayerModel: Identifiable {
                 if self.sleepTimer == .endOfItem { self.sleepTimerFired() } else { self.playNext() }
             }
             var preferences = settings.playbackPreferences(for: item, system: .current)
-            preferences.startQuality = await signposter.interval("Start quality") {
-                await startQuality(for: version ?? detail.item.media.first, preferences: preferences, backend: backend)
+            if library.isDownloaded(item.id) {
+                // The file is on this device: nothing to measure or step down for.
+                preferences.autoQuality = false
+            } else {
+                preferences.startQuality = await signposter.interval("Start quality") {
+                    await startQuality(for: version ?? detail.item.media.first, preferences: preferences, backend: backend)
+                }
             }
             guard !closed else { return }
             // From here the session shows the position and takes seeks (also while it opens the file).

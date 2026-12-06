@@ -68,6 +68,8 @@ public final class LibraryModel {
     public private(set) var music: MusicPlayer!
     /// Every server's playlists and their edits.
     public private(set) var playlists: PlaylistsModel!
+    /// Titles kept on this device; nil where downloads aren't offered (Apple TV) or couldn't be set up.
+    public internal(set) var downloads: DownloadManager?
     /// An error for the UI to show as an alert.
     public var alert: AlertContent?
     /// What the alert's retry button does, for the alert it was shown with (`showAlert`).
@@ -158,6 +160,8 @@ public final class LibraryModel {
         started = true
         let warmUp = playback.warmUp
         Task.detached(priority: .utility) { await warmUp() }
+        // First, so downloaded titles play at once, with or without a network.
+        await downloads?.start()
         servers = settings.knownServers.map { Server(id: $0.id, name: $0.name, owned: $0.owned, status: .connecting) }
         async let homeLoaded: Void = reloadHome(for: mode)
         async let playlistsLoaded: Void = playlists.reload()

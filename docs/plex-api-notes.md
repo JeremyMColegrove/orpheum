@@ -204,3 +204,61 @@ owner's token. Item URIs always have the form
   (shared servers) presumably see and edit only their own. No second account to test with.
 - Photo playlists; `POST /playQueues?playlistID=` (not needed: `MusicQueue` is our own).
 - Whether a custom poster can be removed again from outside Plex Web.
+
+## Downloads
+
+All verified on PMS 1.43.6 (Linux, Plex Pass, hardware conversion), as the server owner, with
+the token in the `X-Plex-Token` header. The server root reports `sync`, `allowSync` and
+`offlineTranscode`; `ownerFeatures` includes `sync`.
+
+### Original files: `GET {part.key}`
+- `Range` works (206, `Accept-Ranges: bytes`), and the response carries a strong `ETag` and
+  `Last-Modified`, so `URLSession` resume data and our own `Range: bytes=N-` both resume.
+  `HEAD` gives `Content-Length`, which matches the part's `size`.
+
+### Converted files: the download queue
+The server converts the whole file first; the finished file is then a plain download.
+- **`POST /downloadQueue`** → `{ DownloadQueue: [{ id, owner, clientIdentifier, itemCount, status }] }`.
+  One queue per `X-Plex-Client-Identifier`: posting again returns the same queue (no duplicate).
+  The queue's `status` reads `deciding` while items are in it and `done` when empty.
+  `GET /downloadQueue` (no id) is **403**; `GET /downloadQueue/{q}` works.
+- **`POST /downloadQueue/{q}/add?keys=/library/metadata/{ratingKey}&…`** with the transcoder's
+  query (`mediaIndex`, `partIndex`, `protocol=http`, `directPlay=0`, `directStream=1`,
+  `directStreamAudio=1`, `maxVideoBitrate`, `videoResolution`, `videoQuality=100`,
+  `subtitles=none`, `X-Plex-Client-Profile-Name=Generic`, `X-Plex-Client-Profile-Extra`)
+  → `{ AddedQueueItems: [{ key, id }] }`. **`keys` must be the full metadata path**: a bare
+  `ratingKey` is accepted but the item fails with `decisionError` 2004 ("Could not construct
+  decision request"), the same as an item that doesn't exist.
+  - Video profile: `add-transcode-target(type=videoProfile&context=static&protocol=http&container=mp4&videoCodec=h264&audioCodec=…)`.
+  - Music profile: `add-transcode-target(type=musicProfile&context=static&protocol=http&container=mp4&audioCodec=aac)`
+    with `musicBitrate` (kbps) and `directStream=0`: ALAC → AAC 256 gave 241 kbps, 44.1 kHz stereo,
+    `.mp4` (an `m4a`), in about 5 s for a 5-minute song.
+- **`GET /downloadQueue/{q}/items`** and **`/items/{id}`** → `DownloadQueueItem { id, queueId,
+  key, status, error?, DecisionResult, TranscodeSession? }`. Statuses seen: `processing` →
+  `available`, or `error` (with `error: "decisionError"` and the decision codes). While
+  converting, `TranscodeSession` has `progress` (0–100), `size` (bytes so far), `speed`
+  (× realtime), `remaining` (seconds) and the chosen codecs. Several items convert at once.
+- **`GET /downloadQueue/{q}/item/{id}/media`** (singular `item`; `items/…/media` is 404): the
+  file, `application/octet-stream`, `Content-Disposition: attachment; filename="{id}.mp4"`.
+  **503 while still converting.** When `available`: `Range` works (206 with `Content-Range`),
+  pieces joined byte-for-byte equal the whole file, `HEAD` gives the length. **No `ETag`**, only
+  `Last-Modified`: resume with our own `Range` from the bytes kept, not only resume data.
+  The MP4 is fast-start (`moov` first).
+- **`GET /downloadQueue/{q}/item/{id}/decision`**: the converted file's own description
+  (`Metadata[0].Media[0]`: container, codecs, bitrate, width/height, `Part.Stream[]` with
+  `decision`) plus `allowSync`. It matched ffprobe on all three files: use it as the saved
+  copy's `MediaVersion` rather than the original's.
+- **`DELETE /downloadQueue/{q}/items/{id}`** → 204. Mid-conversion it stops the conversion
+  (`/transcode/sessions` empties); afterwards the file is gone (`media` → 404).
+- **`POST /downloadQueue/{q}/items/{id}/restart`** → 204; the item goes back to `processing`.
+- **Quality:** `maxVideoBitrate=4000&videoResolution=1280x720` gave 1280×720 at 3.5 Mbps.
+  `maxVideoBitrate=2000&videoResolution=1280x720` gave **720×404** at 1.5 Mbps: Plex picks a
+  lower resolution than asked for at low bitrates. With `audioCodec=aac,ac3,eac3` listed the
+  audio became AAC stereo (as with streaming, AAC wins whenever it is listed).
+
+### Not verified
+- How long an `available` file stays on the server, and the `expired` status said to follow.
+- Downloads by Home users and friends: `allowSync` on a shared server, and whether a non-Plex
+  Pass owner's server allows them. Only the owner's account was available.
+- `audioStreamID`/`subtitleStreamID` in the add query (no multi-track test file), and whether
+  `audioCodec=eac3` alone keeps 5.1 in a download as it does for streaming.

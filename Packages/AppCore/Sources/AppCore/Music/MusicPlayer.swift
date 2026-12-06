@@ -402,7 +402,7 @@ public final class MusicPlayer {
         }
         do {
             guard let library else { return nil }
-            let backend = try await library.backend(for: entry.item.id.serverID)
+            let backend = try await library.playbackBackend(for: entry.item.id.serverID)
             var item = entry.item
             if item.media.first?.parts.first == nil { item = try await backend.item(item.id).item }
             guard let part = item.media.first?.parts.first else { throw MediaError.notFound }

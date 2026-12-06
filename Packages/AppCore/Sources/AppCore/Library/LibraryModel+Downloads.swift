@@ -1,0 +1,126 @@
+import Foundation
+import LibraryStore
+import MediaCore
+
+extension LibraryModel {
+    /// Gives the library its downloads (the app does, where downloads are supported).
+    func attachDownloads(_ manager: DownloadManager) {
+        downloads = manager
+    }
+
+    /// The backend to play a title of `serverID` with: downloaded parts play from their files, and
+    /// a downloaded title starts without waiting for its server. Otherwise the server's own backend.
+    public func playbackBackend(for serverID: String) async throws -> any MediaServerBackend {
+        let local = localCopies(serverID)
+        guard !local.isEmpty else { return try await backend(for: serverID) }
+        return LocalFirstBackend(serverID: serverID, local: local, connected: connectedBackend(for: serverID),
+                                 remote: { [weak self] in
+                                     guard let self else { throw MediaError.serverUnreachable }
+                                     return try await self.backend(for: serverID)
+                                 })
+    }
+
+    func localCopies(_ serverID: String) -> LocalCopies {
+        guard let downloads else { return LocalCopies() }
+        var copies = LocalCopies()
+        for record in downloads.completed where record.itemID.serverID == serverID {
+            guard let part = record.part, let file = downloads.localFile(forPart: part, serverID: serverID) else { continue }
+            copies.files[part.id] = file
+            copies.details[record.itemID] = record.detail
+        }
+        return copies
+    }
+
+    /// `item` is downloaded (a movie, episode or song).
+    public func isDownloaded(_ item: ItemID) -> Bool {
+        downloads?.localFile(for: item) != nil
+    }
+
+    /// Downloads `item`: a playable title itself, or every episode of a show or season, every song
+    /// of an album or artist.
+    public func download(_ item: MediaItem, quality: DownloadQuality = .original) async {
+        guard let downloads else { return }
+        do {
+            downloads.download(try await downloadableItems(in: item), quality: quality)
+        } catch {
+            showAlert(UserMessage.alert(for: error, serverName: serverName(item.id.serverID))) { [weak self] in
+                Task { await self?.download(item, quality: quality) }
+            }
+        }
+    }
+
+    /// Removes the downloads of `item` (or of everything in it).
+    public func removeDownloads(of item: MediaItem) async {
+        guard let downloads else { return }
+        let leaves = (try? await downloadableItems(in: item)) ?? [item]
+        downloads.remove(items: leaves.map(\.id) + [item.id])
+    }
+
+    /// The movies, episodes or songs `item` stands for, from the cache where it has them.
+    func downloadableItems(in item: MediaItem) async throws -> [MediaItem] {
+        switch item.type {
+        case .movie, .episode, .track:
+            return [item]
+        case .album, .artist:
+            return try await music.tracks(of: item)
+        case .season:
+            return try await childItems(of: item.id).filter { $0.type == .episode }
+        case .show:
+            var episodes: [MediaItem] = []
+            for season in try await childItems(of: item.id) where season.type == .season {
+                episodes += try await childItems(of: season.id).filter { $0.type == .episode }
+            }
+            return episodes
+        default:
+            return []
+        }
+    }
+
+    private func childItems(of id: ItemID) async throws -> [MediaItem] {
+        let cached = try await store.children(of: id)
+        if !cached.isEmpty { return cached }
+        return try await backend(for: id.serverID).children(of: id)
+    }
+
+    /// How much of `item` is downloaded: the title itself, or what was downloaded from a show,
+    /// season, album or artist (the episodes and songs whose parent or grandparent it is).
+    public func downloadSummary(for item: MediaItem) -> DownloadSummary {
+        guard let downloads else { return DownloadSummary() }
+        var summary = DownloadSummary()
+        for record in downloads.records where record.status != .removed && !record.status.isFailed {
+            let leaf = record.item
+            guard leaf.id == item.id || leaf.parentID == item.id || leaf.grandparentID == item.id else { continue }
+            summary.total += 1
+            summary.ids.append(record.id)
+            switch record.status {
+            case .completed:
+                summary.completed += 1
+                summary.fraction += 1
+            case .paused:
+                summary.paused += 1
+                summary.fraction += record.fractionDownloaded ?? 0
+            default:
+                summary.inProgress += 1
+                summary.fraction += Double(downloads.bytesKept(record)) / Double(max(1, record.bytesExpected ?? .max))
+            }
+        }
+        if summary.total > 0 { summary.fraction /= Double(summary.total) }
+        return summary
+    }
+}
+
+/// The downloads of a title, or of the titles in a show, season, album or artist.
+public struct DownloadSummary: Sendable, Equatable {
+    public var total = 0
+    public var completed = 0
+    public var inProgress = 0
+    public var paused = 0
+    /// 0…1 over all of them.
+    public var fraction = 0.0
+    /// The downloads, for pausing or resuming them together.
+    public var ids: [String] = []
+
+    public var isEmpty: Bool { total == 0 }
+    public var isComplete: Bool { total > 0 && completed == total }
+    public var isPaused: Bool { paused > 0 && inProgress == 0 }
+}

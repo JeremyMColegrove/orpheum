@@ -225,6 +225,49 @@ Details in docs/playback-architecture.md.
   edits in order, and rolls back a failed edit alone with an alert. Added songs get `local-…`
   stand-in IDs until the server's arrive. Undo re-adds and moves back.
 
+## Downloads
+
+- **iOS and macOS only.** tvOS keeps large files only in Caches, which the system purges.
+- **Original quality downloads the part itself** (`Range`, strong `ETag`). **Lower qualities go
+  through Plex's download queue**, not the streaming transcoder: the server converts the whole
+  file to MP4 first and then serves it with `Range`, so a dropped connection resumes. The
+  streaming HLS conversion couldn't resume without stitching segments.
+- **Music: one setting, Original or Space Saver.** Space Saver converts lossless songs (FLAC,
+  ALAC, WAV, AIFF) to AAC 256 kbps; songs already in a lossy format download as they are. No
+  question per download.
+- **Video: asked per download, not a setting.** Each title's choices differ, so Download opens
+  the system's dialog (`confirmationDialog`) listing Original and the lower steps for that file
+  (`StreamQuality.choices(forFileBitrate:)`), each with its estimated size. A show or season
+  asks once for all its episodes; an episode already at or below the chosen bitrate downloads
+  as the original.
+- **A converted download shows two stages:** "Converting 43%" (the queue item's
+  `TranscodeSession.progress`), then "Downloading 61%" (bytes kept over the file's length).
+- **Resume from the bytes kept** (`Range: bytes=N-`): converted files have no `ETag`, so system
+  resume data alone isn't enough.
+- **The saved copy describes the downloaded file**, from the queue item's decision, so the
+  planner plans for what is on disk.
+- **Its own list, not the cache:** `DownloadStore` (LibraryStore) is a separate database in
+  Application Support beside the files. The library cache is rebuilt whenever it's damaged or
+  from a newer version; the list says which files are ours, so it never is.
+- **Pieces of 128 MB** (`Range` requests in a background `URLSession`), appended to a partial
+  file. The list is what counts after a relaunch or crash: bytes past it are cut, a request the
+  system still runs is kept, a finished file that vanished becomes a failure to retry.
+- **Sorting failures:** no network, or only cellular with cellular off: wait, and carry on when it
+  changes. Server errors: retry after 2 s doubling to 5 min, failing after 10 in a row. A server
+  that can't be reached is waited for without limit. 404 (`DL-404`), 403 (`DL-403`), no file
+  (`DL-NOFILE`), an online extra (`DL-UNSUPPORTED`), a full or failing disk (waits for space /
+  `DL-DISK`) and a vanished file (`DL-MISSING`) are shown in the history with their code.
+- **Two videos and four songs at once**, oldest first. A show, season, album or artist expands to
+  its episodes or songs, each its own download.
+- **Local first:** `LibraryModel.playbackBackend` puts a server's downloads in front of it
+  (`LocalFirstBackend`): a downloaded part plays from its file, a downloaded title opens from its
+  saved details when the server isn't connected (no waiting for a connection), and with the server
+  connected its details win except for the media, which is the file's. Auto quality is off for a
+  file on the device. Progress of a downloaded title played offline isn't sent yet, and isn't
+  warned about.
+- **Downloads belong to the signed-in user:** signing out or switching household user deletes
+  them (the next library waits for that), like the library cache.
+
 ## UI conventions
 
 - **One adaptive design:** `Metrics` (`.tv`, `.regular`, `.compact`) picked from the window width
