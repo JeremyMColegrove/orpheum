@@ -3,7 +3,7 @@ import Testing
 @testable import PlaybackKit
 
 /// The behaviour every `PlayerAdapter` must have, run against both engines on the fixture clips
-/// (2 s each, real time, no sound, no video output). M3 acceptance: passes for both on macOS.
+/// (2 s each, real time, no sound, no video output).
 @MainActor
 @Suite("Player contract", .serialized)
 struct PlayerContractTests {
@@ -175,7 +175,7 @@ struct PlayerContractTests {
         try await waitUntil("plays after recovering") { player.currentTime >= 0.5 }
     }
 
-    /// AVPlayer files never offer subtitles that would need MPV (owner decision).
+    /// AVPlayer files never offer subtitles that would need MPV.
     @Test func avPlayerOffersOnlySubtitlesTheAppDraws() async throws {
         let avPlayer = try await loaded(Self.engines[0], "sidecar.mp4", sidecars: [Self.srt, Self.ass])
         #expect(avPlayer.availableSubtitleTracks.map(\.id) == [Self.srt.trackID])

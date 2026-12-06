@@ -119,7 +119,7 @@ struct SignedInRoot: View {
         .playlistPresentation(library, coordinator: playlistCoordinator, isActive: !coverPresented)
         // iPhone, iPad, Apple TV: the player, Now Playing and the Watch / Listen logo are one
         // system full-screen presentation, so they cover the system tab bar, which draws above
-        // anything layered over the tab view (owner, 2026-12-01). Apple TV: it also keeps focus
+        // anything layered over the tab view. Apple TV: it also keeps focus
         // to itself (Back can't fall through to Home's first page and close the app), and the
         // focus engine gives focus back, on the way out, to what was focused under it. One cover
         // for all of them, since a cover can't be presented while another is dismissed (a video
@@ -237,7 +237,7 @@ private struct CoverContent: View {
                 }
                 if library.isSwitchingMode {
                     // Switching between Watch and Listen: the launch logo again, over everything,
-                    // while what played fades out and the other mode loads (owner, 2026-11-30).
+                    // while what played fades out and the other mode loads.
                     ZStack {
                         Palette.background.ignoresSafeArea()
                         // The mode is still the one being left here; the logo keeps the target it

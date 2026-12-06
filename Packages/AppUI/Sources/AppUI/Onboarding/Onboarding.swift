@@ -27,7 +27,7 @@ struct OnboardingFlow: View {
     }
 }
 
-/// One action: "Sign in with Plex". No backend picker until a second backend ships (owner).
+/// One action: "Sign in with Plex". No backend picker until a second backend ships.
 struct WelcomeScreen: View {
     let serviceName: String
     let signIn: () -> Void
@@ -64,7 +64,7 @@ struct WelcomeScreen: View {
 }
 
 /// The welcome screen's backdrop: a dim, tilted wall of tiles under a radial shade that's darkest
-/// at the edges. Also behind the launch logo and the settings pages (owner, 2026-12-01).
+/// at the edges. Also behind the launch logo and the settings pages.
 struct PosterWallBackground: View {
     @Environment(\.metrics) private var metrics
 

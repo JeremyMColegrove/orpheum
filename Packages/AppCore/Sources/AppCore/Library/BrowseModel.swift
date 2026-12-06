@@ -8,7 +8,7 @@ import os
 /// A grid of cached items: a library, every library of one kind, a person's titles, or search
 /// results. Reads the cache in pages as the grid scrolls; re-reads when the cache changes.
 ///
-/// The same title on several servers (matched by catalogue ID, M2) shows once; its detail page
+/// The same title on several servers (matched by catalogue ID) shows once; its detail page
 /// offers every copy.
 @MainActor
 @Observable
@@ -302,7 +302,7 @@ public extension LibraryFilter {
     }
 }
 
-/// How long typing must pause before the results change (owner, M8). Short text waits longer,
+/// How long typing must pause before the results change. Short text waits longer,
 /// since one or two letters match most of a library and are usually on the way to more; Enter
 /// searches at once.
 public enum SearchPause {

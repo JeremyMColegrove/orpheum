@@ -5,7 +5,7 @@ import MediaCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// M9 step 3c: what any screen can ask of playlists without owning a sheet: the "Add to Playlist"
+// What any screen can ask of playlists without owning a sheet: the "Add to Playlist"
 // picker, New Playlist, editing (on the playlist's page), deleting (asked first), and opening a playlist's page
 // (a toast's View). One coordinator per signed-in session; `playlistPresentation` shows it all,
 // with the toast for `PlaylistsModel.notice` and the model's alerts.
@@ -179,7 +179,7 @@ struct AddToPlaylistMenuItem: View {
 // MARK: Toast
 
 /// The latest playlist confirmation at the bottom of the screen ("Added to “Road Trip”"): a
-/// message only, no buttons (owner, 2026-11-30). Goes by itself after a few seconds; VoiceOver
+/// message only, no buttons. Goes by itself after a few seconds; VoiceOver
 /// reads it as it appears.
 private struct PlaylistToast: View {
     let playlists: PlaylistsModel

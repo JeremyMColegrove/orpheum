@@ -29,7 +29,7 @@ struct PlexUser: Sendable, Equatable, Decodable {
     }
 }
 
-/// `GET /api/v2/home/users` (UNVERIFIED: shape from community documentation; the owner's account
+/// `GET /api/v2/home/users` (UNVERIFIED: shape from community documentation; the test account
 /// hasn't been recorded yet). Only the fields we need; unknown members are skipped.
 struct PlexHomeUsersDTO: Decodable {
     let users: [Failable<PlexHomeUserDTO>]?

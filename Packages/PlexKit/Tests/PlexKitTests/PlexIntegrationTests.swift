@@ -20,7 +20,7 @@ struct PlexIntegrationTests {
     @Test func accountListsAtLeastOneServer() async throws {
         let data = try await api.http.data(for: PlexAccountAPI.Endpoint.resources(api.baseURL, token: session.token))
         try LiveSession.record(data, as: "plextv/resources.json")
-        // Loose check until the typed decoder lands (M1): any device that provides "server".
+        // Loose check until the typed decoder lands: any device that provides "server".
         let devices = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         let servers = devices.filter { ($0["provides"] as? String ?? "").contains("server") }
         #expect(!servers.isEmpty, "this account has no servers")

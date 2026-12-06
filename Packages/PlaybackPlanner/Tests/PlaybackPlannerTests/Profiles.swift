@@ -70,7 +70,7 @@ enum Environments {
     static let dolbyVisionTV: Set<VideoSignal> = [.sdr, .hlg, .hdr10, .dolbyVision]
     static let receiver51 = AudioRoute(maxPCMChannels: 6, passthrough: [.ac3, .eac3])
 
-    /// The owner's setup with every planned native feature: what the finished engine will do.
+    /// The reference setup with every planned native feature: what the finished engine will do.
     static let target = PlaybackEnvironment(
         device: DeviceCapabilities(platform: .tvOS, engines: [.native, .avPlayer, .mpv], nativeFeatures: Set(NativeFeature.allCases)),
         display: DisplayCapabilities(signals: dolbyVisionTV, matchesDynamicRange: true, matchesFrameRate: true),
@@ -122,7 +122,7 @@ enum Environments {
         audio: AudioRoute(maxPCMChannels: 8, passthrough: [.ac3, .eac3]))
 }
 
-/// The file types the golden plans cover: the owner's real files (canonical fixtures) plus
+/// The file types the golden plans cover: real files on the test server (canonical fixtures) plus
 /// synthetic ones for formats the server doesn't have.
 enum Files {
     static func all() throws -> [(name: String, facts: MediaFacts)] {

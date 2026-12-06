@@ -5,7 +5,7 @@ import SwiftUI
 /// Mac: the Search tab's entry, under the tab bar: a large glass field centred at the top, focused
 /// on arrival (and by View → Search, ⌘F), with the scope pills under it. It scrolls with the
 /// results. Our own, not `.searchable`: the system's field either filled the toolbar up to the
-/// tabs or sat full width under it with a scope bar at the left (owner, 2026-12-01). Escape
+/// tabs or sat full width under it with a scope bar at the left. Escape
 /// clears the text.
 struct MacSearchHeader: View {
     @Bindable var query: SearchQuery

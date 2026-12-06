@@ -139,15 +139,14 @@ private struct HeroCarousel: View {
             .padding(.bottom, metrics.rowSpacing * 0.5)
             // Measured at their own height, not the space offered: `tallest` sets the hero's
             // minHeight, so a measurement that follows the offer (a resizable logo, title text
-            // that scales to fit) feeds back into itself and re-lays out Home forever (the
-            // 2026-12-04 freeze after a sync brought in new featured titles).
+            // that scales to fit) feeds back into itself and re-lays out Home forever (a freeze).
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
                 // Write only when it grows: every write is a new transaction and layout pass.
                 if height > tallest + 0.5 { tallest = height }
             }
             // Wide: a fixed distance below the top bar, as on album and playlist pages, not a share
-            // of the screen (owner, 2026-12-01). iPhone: never under the top bar; the hero is a
+            // of the screen. iPhone: never under the top bar; the hero is a
             // share of the screen.
             .padding(.top, pageTopInset + (metrics.layout == .compact ? 0 : metrics.pageHeaderTop))
             .frame(maxWidth: .infinity, alignment: .leading)

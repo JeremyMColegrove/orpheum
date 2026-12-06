@@ -4,7 +4,7 @@ import MediaCore
 /// A player engine. The planner chooses one; PlaybackKit implements them.
 public enum EngineChoice: String, Sendable, Equatable, Codable, CaseIterable {
     /// FFmpeg demuxing into Apple's sample-buffer renderers: system Dolby Vision and HDR, EAC3
-    /// passthrough, any container (docs/native-engine-plan.md). Not built yet.
+    /// passthrough, any container (docs/native-engine.md). Not built yet.
     case native
     /// Apple's player: MP4/MOV with codecs Apple plays as-is.
     case avPlayer
@@ -19,7 +19,7 @@ public enum Platform: String, Sendable, Equatable, Codable {
     case macOS, tvOS, iOS
 }
 
-/// Native-engine features that land step by step (docs/native-engine-plan.md). The planner never
+/// Native-engine features that land step by step (docs/native-engine.md). The planner never
 /// plans a feature the engine doesn't have.
 public enum NativeFeature: String, Sendable, Equatable, CaseIterable {
     /// AC3/EAC3 bitstreamed to the receiver (step 3).

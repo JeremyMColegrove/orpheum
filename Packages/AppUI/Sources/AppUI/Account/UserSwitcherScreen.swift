@@ -4,7 +4,7 @@ import MediaCore
 import SwiftUI
 
 /// Plex Home: pick a household member; protected members ask for their PIN (keypad, or typing on
-/// Mac and iPhone). Never shown at launch: the app opens as the last user (owner).
+/// Mac and iPhone). Never shown at launch: the app opens as the last user.
 struct UserSwitcherScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

@@ -3,7 +3,7 @@ import MediaCore
 import Testing
 @testable import PlexKit
 
-/// Plex Home (UNVERIFIED shapes: community documentation until recorded from the owner's account).
+/// Plex Home (UNVERIFIED shapes: community documentation until recorded from the test account).
 @Suite struct HomeUserTests {
     static let usersBody = Data("""
     {"id":1,"name":"Home","users":[

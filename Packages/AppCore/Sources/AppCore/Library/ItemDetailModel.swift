@@ -31,7 +31,7 @@ public final class ItemDetailModel {
     }
     /// Episodes of the selected season (or of this season, for a season page).
     public private(set) var episodes: [MediaItem] = []
-    /// Albums of an artist, tracks of an album (music playback comes in M9).
+    /// Albums of an artist, tracks of an album.
     public private(set) var children: [MediaItem] = []
     /// An album's artist's other albums (from the synced library), newest first.
     public private(set) var moreByArtist: [MediaItem] = []

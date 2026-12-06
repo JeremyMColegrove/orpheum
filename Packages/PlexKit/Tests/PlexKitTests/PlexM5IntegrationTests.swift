@@ -3,8 +3,8 @@ import MediaCore
 import Testing
 @testable import PlexKit
 
-/// Live checks of the M5 endpoints. Transcoding starts a temporary conversion on the server and
-/// stops it (owner approved, 2026-11-28); it writes no watch history. Home users is read-only.
+/// Live checks of the transcode, Home-user and preview-thumbnail endpoints. Transcoding starts a temporary conversion on the server and
+/// stops it; it writes no watch history. Home users is read-only.
 @Suite(.tags(.integration), .serialized, .enabled(if: LiveSession.current != nil, "No Plex session"))
 struct PlexM5IntegrationTests {
     let session = LiveSession.current!

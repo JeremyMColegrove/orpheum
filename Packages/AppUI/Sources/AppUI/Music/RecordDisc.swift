@@ -6,7 +6,7 @@ import SwiftUI
 /// The grooves and the light across them stay put, as they would under a real lamp; only the
 /// label shows the turn. A tonearm pivots at the top right corner: it swings in to rest its
 /// stylus on the grooves while the music plays and back out to its rest when paused. Fills the
-/// square it's given, the record dead centre (owner, 2026-12-02: off centre bothered the eye), a
+/// square it's given, the record dead centre (off centre bothered the eye), a
 /// little smaller than the square so the arm's corner and its rest clear the edge.
 struct RecordDisc: View {
     let url: URL?
@@ -78,7 +78,7 @@ struct RecordDisc: View {
     /// Near-black, a touch lighter towards the middle.
     private func vinyl(side: CGFloat) -> some View {
         Circle()
-            .fill(RadialGradient(colors: [Color(white: 0.12), Color(white: 0.05), Color(white: 0.03)],
+            .fill(RadialGradient(colors: [Palette.grey(0.12), Palette.grey(0.05), Palette.grey(0.03)],
                                  center: .center, startRadius: 0, endRadius: side / 2))
             .overlay { Circle().strokeBorder(Color.white.opacity(0.09), lineWidth: 1) }
     }
@@ -111,7 +111,7 @@ struct RecordDisc: View {
     private func spindle(side: CGFloat) -> some View {
         let diameter = max(6, side * 0.03)
         return Circle()
-            .fill(RadialGradient(colors: [Color(white: 0.75), Color(white: 0.35)],
+            .fill(RadialGradient(colors: [Palette.grey(0.75), Palette.grey(0.35)],
                                  center: .topLeading, startRadius: 0, endRadius: diameter))
             .frame(width: diameter, height: diameter)
             .overlay { Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 1) }
@@ -149,7 +149,7 @@ private struct Tonearm: View {
     }
 
     private var metal: LinearGradient {
-        LinearGradient(colors: [Color(white: 0.5), Color(white: 0.93), Color(white: 0.62)],
+        LinearGradient(colors: [Palette.grey(0.5), Palette.grey(0.93), Palette.grey(0.62)],
                        startPoint: .leading, endPoint: .trailing)
     }
 
@@ -163,7 +163,7 @@ private struct Tonearm: View {
             ZStack {
                 // Counterweight, behind the pivot.
                 RoundedRectangle(cornerRadius: unit * 0.008, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(white: 0.22), Color(white: 0.42), Color(white: 0.2)],
+                    .fill(LinearGradient(colors: [Palette.grey(0.22), Palette.grey(0.42), Palette.grey(0.2)],
                                          startPoint: .leading, endPoint: .trailing))
                     .frame(width: unit * 0.05, height: unit * 0.06)
                     .position(x: unit * 0.06, y: height / 2 - unit * 0.07)
@@ -174,7 +174,7 @@ private struct Tonearm: View {
                     .position(x: unit * 0.06, y: height / 2 + (reach - headHeight * 0.6 - unit * 0.04) / 2)
                 // Headshell, angled a little, the stylus at its foot.
                 RoundedRectangle(cornerRadius: unit * 0.006, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(white: 0.16), Color(white: 0.32)],
+                    .fill(LinearGradient(colors: [Palette.grey(0.16), Palette.grey(0.32)],
                                          startPoint: .leading, endPoint: .trailing))
                     .overlay {
                         RoundedRectangle(cornerRadius: unit * 0.006, style: .continuous)
@@ -192,7 +192,7 @@ private struct Tonearm: View {
 
             // The pivot's base.
             Circle()
-                .fill(RadialGradient(colors: [Color(white: 0.3), Color(white: 0.12)],
+                .fill(RadialGradient(colors: [Palette.grey(0.3), Palette.grey(0.12)],
                                      center: .topLeading, startRadius: 0, endRadius: unit * 0.1))
                 .overlay { Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
                 .overlay {
@@ -212,12 +212,12 @@ struct SleeveRecord: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [Color(white: 0.12), Color(white: 0.05), Color(white: 0.03)],
+                .fill(RadialGradient(colors: [Palette.grey(0.12), Palette.grey(0.05), Palette.grey(0.03)],
                                      center: .center, startRadius: 0, endRadius: 200))
                 .overlay { Circle().strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
             RecordGrooves(labelShare: RecordDisc.labelShare)
             Circle()
-                .fill(Color(white: 0.2))
+                .fill(Palette.grey(0.2))
                 .scaleEffect(RecordDisc.labelShare)
         }
         .aspectRatio(1, contentMode: .fit)

@@ -181,7 +181,7 @@ struct SubtitleImagesOverlay: View {
 /// Apple TV, iPhone, iPad: subtitles drawn on layers of one view that never changes. A line
 /// appearing or going as views made the focus system look again across the whole window, and an
 /// open menu (Subtitles, Audio) lost and found its focus with every line: it flickered 2 or 3
-/// times, then held until the next line (2026-12-01). Layers change their pictures without the
+/// times, then held until the next line. Layers change their pictures without the
 /// view tree, focus or accessibility hearing of it.
 struct SubtitleLayers: UIViewRepresentable {
     let content: SubtitleLayerView.Content

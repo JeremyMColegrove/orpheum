@@ -95,7 +95,7 @@ public final class MPVEngine: PlayerAdapter {
 
     /// - Parameters:
     ///   - videoLayer: where mpv draws (gpu-next through MoltenVK). Nil decodes without showing
-    ///     video (tests). On-screen output is verified in M4, with the player view.
+    ///     video (tests).
     ///   - muted: no audio output (tests).
     ///   - volume: 0–100; 0 opens the real audio output silently (live tests).
     ///   - logLevel: mpv messages to log and keep in `recentLog` ("warn"; "v" or "debug" to diagnose).
@@ -121,7 +121,7 @@ public final class MPVEngine: PlayerAdapter {
             mpv.setOption(name, value)
         }
         // Left unset, mpv picks the platform's output (Core Audio, AudioUnit). There is no output
-        // named "auto": setting it opened no audio device at all (found in the M4 manual test).
+        // named "auto": setting it opened no audio device at all.
         if muted { mpv.setOption("ao", "null") }
         // Network streams: read well ahead (up to 300 MiB / 10 min), and when the cache runs dry wait
         // until several seconds are buffered before resuming, rather than stuttering second by second.
@@ -629,9 +629,8 @@ public final class MPVEngine: PlayerAdapter {
 /// Called by mpv on its own thread whenever events are waiting. Must not be main-actor isolated
 /// (a closure written inside the engine would be, and traps): it only hops to the main queue.
 ///
-/// The queued block owns a reference to the bridge, taken here: before, an engine freed while a
-/// wakeup was still queued (closing the player, the next title) left the block with a dangling
-/// pointer. (Suspected, not confirmed, cause of an EXC_BAD_ACCESS in `drainEvents`, 2026-11-28.)
+/// The queued block owns a reference to the bridge, taken here, so an engine freed while a wakeup
+/// is still queued (closing the player, the next title) can't leave it a dangling pointer.
 /// Retaining here is safe: mpv holds its wakeup lock while calling us, and the engine's deinit
 /// clears the callback (taking that lock) before it releases the bridge.
 private func mpvWakeup(_ context: UnsafeMutableRawPointer?) {

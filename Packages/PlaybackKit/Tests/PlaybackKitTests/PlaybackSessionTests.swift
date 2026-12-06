@@ -453,7 +453,7 @@ enum Episode {
 
     /// Time reports come several times a second. What views read must change only when it really
     /// does: every needless notification redrew the player screen and its controls (an open
-    /// Subtitles or Audio menu flickered, 2026-12-01).
+    /// Subtitles or Audio menu flickered).
     @Test func timeTicksDontNotifyWhatTheyDontChange() async throws {
         let (session, _) = session()
         try await session.start(Episode.detail(resume: 100))
@@ -1603,7 +1603,7 @@ enum Episode {
         #expect(session.autoSkipped == Episode.intro)
     }
 
-    /// Real markers from the owner's server (canonical fixture).
+    /// Real markers from the test server (canonical fixture).
     @Test func serverMarkers() async throws {
         let detail = try CanonicalFixtures.load(MediaItemDetail.self, "detail-episode-intro")
         let intro = try #require(detail.markers.first { $0.kind == .intro })

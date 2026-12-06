@@ -129,7 +129,7 @@ struct PlayerScreen: View {
 
             if chromeShown {
                 // Not `.equatable()`: the system's focused look on tvOS (the white glass button)
-                // needs the chrome to update with the focus (tried and reverted, owner 2026-11-29).
+                // needs the chrome to update with the focus (tried and reverted).
                 PlayerChrome(model: model, scrub: scrub, isMini: isMini, focus: $focus, activity: controls.input, openPanel: { panel = $0 },
                              leaveOptions: leaveOptions)
                     .transition(.opacity)
@@ -192,7 +192,7 @@ struct PlayerScreen: View {
         #if os(macOS)
         .onContinuousHover { _ in controls.input() }
         // The window's toolbar (with its buttons) stays hidden while the player is up: the shell
-        // hides it, since it would bring the tabs back (owner, 2026-12-01).
+        // hides it, since it would bring the tabs back.
         #endif
         #if os(iOS)
         .statusBarHidden(!controls.isShown)
@@ -427,7 +427,7 @@ struct PlayerScreen: View {
     }
 
     /// A click in the middle: while scrubbing, jumps there; with the controls hidden, only shows
-    /// them (owner, 2026-12-01); with them showing, plays or pauses. (Play/pause on the remote
+    /// them; with them showing, plays or pauses. (Play/pause on the remote
     /// always plays or pauses.) The only path for the click: a recognizer on the window sees it
     /// whatever has focus, where SwiftUI's tap on the video needed the video to hold focus.
     ///

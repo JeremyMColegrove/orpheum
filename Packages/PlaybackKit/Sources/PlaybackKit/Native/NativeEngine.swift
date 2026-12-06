@@ -6,7 +6,7 @@ import os
 
 /// The native engine behind `PlayerAdapter`: FFmpeg reads any container (MKV, MP4…), Apple's
 /// renderers decode and present the picture (VideoToolbox, the system's HDR and Dolby Vision path)
-/// and play the sound, on one clock (`PlaybackClock`). docs/native-engine-plan.md.
+/// and play the sound, on one clock (`PlaybackClock`). docs/native-engine.md.
 ///
 /// This class only translates `PlayerAdapter` calls and reports events. The parts:
 /// - `PlaybackCore`: the transport state, the clock and the buffering rules (the brain).

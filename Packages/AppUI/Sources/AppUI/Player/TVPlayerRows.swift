@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Apple TV: current time, chapter, "Ends at", time left. Its own view, so the chrome around it
 /// (and the menus in it) isn't rebuilt on every clock tick. Always the playing position: while
-/// scrubbing only the scrub head and its badge move (owner), these change once the click lands.
+/// scrubbing only the scrub head and its badge move, these change once the click lands.
 struct TVTimesRow: View {
     let model: PlayerModel
     @Environment(\.metrics) private var metrics

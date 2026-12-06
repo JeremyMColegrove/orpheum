@@ -377,7 +377,7 @@ public enum PlaybackPlanner {
     }
 
     /// Within one language: Blu-ray PGS first, then text (SRT, ASS, WebVTT…), then DVD/DVB
-    /// pictures, which are low resolution (owner, 2026-11-28). File order otherwise.
+    /// pictures, which are low resolution. File order otherwise.
     static func preferredFirst(_ streams: [MediaStream]) -> [MediaStream] {
         func rank(_ stream: MediaStream) -> Int {
             switch (stream.format ?? stream.codec)?.lowercased() {

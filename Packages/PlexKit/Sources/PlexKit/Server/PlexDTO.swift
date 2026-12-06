@@ -179,7 +179,7 @@ struct PartDTO: Decodable {
     let size: Int64?
     let container: String?
     let file: String?
-    /// "sd" when the server has made preview thumbnails (UNVERIFIED on the owner's server: none of
+    /// "sd" when the server has made preview thumbnails (UNVERIFIED on the test server: none of
     /// its recorded parts have them).
     let indexes: String?
     let Stream: [Failable<StreamDTO>]?
@@ -540,7 +540,7 @@ extension MarkerDTO {
 }
 
 extension ChapterDTO {
-    /// Chapter names come from `tag` (owner request; unverified: no file on the test server has named chapters).
+    /// Chapter names come from `tag` (unverified: no file on the test server has named chapters).
     func chapter(fallbackIndex: Int) -> MediaCore.Chapter? {
         guard let start = TimeInterval(plexMilliseconds: startTimeOffset),
               let end = TimeInterval(plexMilliseconds: endTimeOffset) else { return nil }

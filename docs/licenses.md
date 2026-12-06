@@ -2,7 +2,7 @@
 
 ## What ships
 
-Checked 2026-11-29 against the tvOS Release build (`Streamarr.app`, arm64, 51 MB, unstripped). Every
+Checked against the tvOS Release build (arm64, 51 MB, unstripped). Every
 MPVKit library is a **static** archive linked into the app's executable; `otool -L` shows only Apple
 system libraries. Sizes are each library's share of the executable, matched symbol by symbol
 (approximate; an App Store archive also strips the ~15 MB symbol table).
@@ -63,20 +63,20 @@ other licensing cost.
 
 ## LGPL obligations (FFmpeg, libmpv, libplacebo, FriBidi, libbluray, gnutls, nettle, gmp)
 
-**Plan (owner, 2026-11-29): the app is open source,** buildable by anyone, possibly sold on the App Store.
+**The app is open source,** buildable by anyone, possibly sold on the App Store.
 Publishing the app's complete source and build meets the LGPL's relinking requirement (LGPL-2.1 §6,
 LGPL-3 §4): anyone can rebuild the app against a modified library and install it on their own device
 (Xcode, including a free Personal Team). **So static linking stays; no dynamic frameworks or object-file
 archive are needed.** For every public release:
 
-1. **Our licence: Apache-2.0** (`LICENSE`, 2026-11-29). The README reserves the Orpheum name and icon for our own builds.
+1. **Our licence: Apache-2.0** (`LICENSE`). The README reserves the Orpheum name and icon for our own builds.
 2. **Each release is tagged automatically** by `.github/workflows/release.yml`: a push to `main` that changes `MARKETING_VERSION` or `CURRENT_PROJECT_VERSION` in `project.yml` tags that commit `v<version>+<build>`. Bump both, in every target, in the commit you archive for App Store Connect.
 3. **The LGPL sources are mirrored on every release:** the same workflow downloads each component's `sourceArchives` from `acknowledgements.json` (upstream source plus MPVKit's build scripts and patches) and attaches them, with `SHA256SUMS.txt`, to the GitHub release. LGPL-2.1 §6(c) asks for at least three years: keep old releases.
 4. **Acknowledgements in the app:** Settings > About lists every component with its version, licence, copyright, purpose and source, and shows the full licence texts (`Resources/Legal/Licenses`); the app's own licence and terms of use are there too.
 5. **Custom EULA:** `Packages/AppUI/Sources/AppUI/Resources/Legal/EULA.txt` (Settings > About > Terms of Use). It has Apple's minimum terms, says the open-source components keep their own licences and allows modification, relinking and reverse engineering to debug modifications. **Paste it into App Store Connect** (App Information > License Agreement) for each app. Have an open-source licensing lawyer review it once; the release workflow refuses to release while it has `OWNER TO FILL` placeholders.
 6. **LGPL-3 (FFmpeg as MPVKit builds it, MPVKit's bundles, nettle, gmp):** the "Installation Information" rule is met in practice by the published source and Xcode project. Rebuilding FFmpeg and libmpv ourselves to ship them as LGPL-2.1 is optional.
-7. **Never use the `MPVKit-GPL` product:** it brings in GPL-only components (Samba), which would put the whole app under the GPL. **Checked in M3:** our linked binary contains no Samba symbols.
-8. **History audited 2026-11-29:** no tokens, server addresses, account details or personal fixtures in any commit; author emails rewritten to the GitHub no-reply address. Repeat the audit before making the repository public if fixtures were re-recorded.
+7. **Never use the `MPVKit-GPL` product:** it brings in GPL-only components (Samba), which would put the whole app under the GPL. **Checked:** our linked binary contains no Samba symbols.
+8. **History audited:** no tokens, server addresses, account details or personal fixtures in any commit; author emails rewritten to the GitHub no-reply address. Repeat the audit before making the repository public if fixtures were re-recorded.
 
 ## Tools (not shipped)
 

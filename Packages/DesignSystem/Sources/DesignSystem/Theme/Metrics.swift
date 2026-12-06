@@ -69,7 +69,7 @@ public struct Metrics: Sendable, Equatable {
     public let heroTextWidth: CGFloat
     /// Home's hero (TV, Mac, iPad) and an album's or playlist's header: how far below the top bar
     /// (iPhone's album and playlist headers: the status bar) their content starts. A fixed distance, not a share of the screen, so the page opens the same way
-    /// on every device and window size (owner, 2026-12-01). TV keeps about the room it had when
+    /// on every device and window size. TV keeps about the room it had when
     /// the header was as tall as Home's hero.
     public let pageHeaderTop: CGFloat
 

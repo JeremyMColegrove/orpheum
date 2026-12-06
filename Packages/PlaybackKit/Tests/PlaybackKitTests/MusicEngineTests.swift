@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import PlaybackKit
 
-/// M9: music plays gapless. The fixtures are one continuous 441 Hz sine (3 s, 44.1 kHz) cut at
+/// Music plays gapless. The fixtures are one continuous 441 Hz sine (3 s, 44.1 kHz) cut at
 /// sample 60,417 and encoded in two halves (FLAC, MP3, AAC): played back to back they must give
 /// back the original wave, every sample in place.
 @MainActor

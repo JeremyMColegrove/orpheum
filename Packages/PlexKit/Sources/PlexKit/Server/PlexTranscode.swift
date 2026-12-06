@@ -6,7 +6,7 @@ private let transcodeLogger = Logger(subsystem: AppLog.subsystem, category: "Ple
 
 /// Plex's universal transcoder as the bandwidth fallback: HLS with H.264 video.
 ///
-/// Verified on the owner's server (2026-11-28): the decision and start calls with this query.
+/// Verified on the test server: the decision and start calls with this query.
 /// Verified too: `offset` (whole-file playlist, conversion starts there), seeking in the playlist
 /// (player time stays file time), stop. Still unverified: `subtitles=burn` with `subtitleStreamID`,
 /// and the stream selection on the part (`selectStreams`) and audio profile (`profileExtra`): the
@@ -123,7 +123,7 @@ extension PlexServerAPI {
             ("X-Plex-Platform", client.platform),
             ("X-Plex-Platform-Version", client.platformVersion),
             ("X-Plex-Device", client.device),
-            // Verified 2026-11-28 (PMS 1.43.6): without a profile Plex knows for this client (it has none
+            // Verified (PMS 1.43.6): without a profile Plex knows for this client (it has none
             // for "Orpheum" on "macOS"), every decision and start request is refused with HTTP 400.
             ("X-Plex-Client-Profile-Name", "Generic"),
             // Audio: Dolby Digital Plus only (`profileExtra`).
@@ -135,7 +135,7 @@ extension PlexServerAPI {
 
     /// The conversion's audio is Dolby Digital Plus, with the file's channels (up to 5.1).
     ///
-    /// Verified on the owner's server (2026-11-29, EAC3 5.1 file): with `audioCodec=aac,ac3,eac3`
+    /// Verified on the test server (EAC3 5.1 file): with `audioCodec=aac,ac3,eac3`
     /// (and with eac3 listed first, or added by `append-transcode-target-codec`) Plex re-encoded the
     /// audio to AAC 6ch, so a quality switch went from a Dolby bitstream (decoded by the receiver,
     /// with the track's dialogue normalisation) to multichannel PCM: another format on the

@@ -4,7 +4,7 @@ import MediaCore
 import PlaybackKit
 import SwiftUI
 
-// M9: music on title pages, the mini player, and the Apple TV top bar's Now Playing button.
+// Music on title pages, the mini player, and the Apple TV top bar's Now Playing button.
 
 // MARK: Album and artist pages
 

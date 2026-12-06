@@ -4,7 +4,7 @@ import MediaCore
 import PlaybackKit
 import SwiftUI
 
-/// The song playing, full screen, with the cover as the whole point (owner, 2026-11-30): the TV
+/// The song playing, full screen, with the cover as the whole point: the TV
 /// at a party. TV, Mac and iPad: the cover large in the middle over a dark blur of itself and the
 /// song's name under it, and nothing else while it plays undisturbed. Any input brings back the
 /// time (a bar nearly the screen's width) and one compact row of controls. iPhone (in the hand): the cover on top, the song, the time and the
@@ -118,8 +118,8 @@ struct NowPlayingScreen: View {
     }
 
     #if os(iOS)
-    /// The pill at the top, as on the system's sheets and Apple Music's Now Playing (owner,
-    /// 2026-12-02): tap it to close, or pull the screen down. Fades with the controls (iPad).
+    /// The pill at the top, as on the system's sheets and Apple Music's Now Playing: tap it
+    /// to close, or pull the screen down. Fades with the controls (iPad).
     private var grabber: some View {
         Button { close() } label: {
             Capsule()
@@ -245,7 +245,7 @@ struct NowPlayingScreen: View {
     // MARK: Layouts
 
     /// TV, Mac, iPad: the stage (the cover and what's under it), with Up Next beside it on the
-    /// right (owner, 2026-11-30: on Apple TV too, not a row along the bottom).
+    /// right (on Apple TV too, not a row along the bottom).
     private var wide: some View {
         let tv = metrics.layout == .tv
         return HStack(spacing: metrics.screenMargin) {
@@ -290,7 +290,7 @@ struct NowPlayingScreen: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
-        // Turning the neighbouring covers on or off is instant (owner, 2026-12-01: no fade).
+        // Turning the neighbouring covers on or off is instant (no fade).
         .animation(.smooth(duration: 0.4), value: record)
         // The row glides along as the queue moves (each cover keeps its identity).
         .animation(reduceMotion ? .easeInOut(duration: 0.4) : .smooth(duration: 0.6), value: music.current?.id)
@@ -413,7 +413,7 @@ struct NowPlayingScreen: View {
     }
 
     /// The song right under the cover, always; then the time and the controls, which come and go
-    /// together. All three span nearly the screen's width (owner, 2026-11-30): the time bar end to
+    /// together. All three span nearly the screen's width: the time bar end to
     /// end, shuffle and repeat at the far left, Up Next at the far right, the transport centred.
     /// Measured, so a window too short for them switches to `mini`.
     private var belowCover: some View {
@@ -498,7 +498,7 @@ struct NowPlayingScreen: View {
     // MARK: Pieces
 
     /// Esc: puts away whatever is on top, as Back does: Up Next when it's open, else Now Playing.
-    /// Never shown (owner, 2026-12-02: no chevron at the top; the collapse button in the controls
+    /// Never shown (no chevron at the top; the collapse button in the controls
     /// closes the screen), only there for the shortcut.
     private var closeButton: some View {
         Button { back() } label: {

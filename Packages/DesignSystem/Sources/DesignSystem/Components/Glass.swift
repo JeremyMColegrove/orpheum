@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Liquid Glass (owner, 2026-11-28: the player and round buttons follow Apple, not Netflix).
+// Liquid Glass (the player and round buttons follow Apple, not Netflix).
 // The system's glass follows the user's own settings (the Clear / Tinted look, Reduce
 // Transparency, Increase Contrast) by itself, so we always use the system APIs and never draw
 // our own imitation. Before OS 26 the same places use the system material.
@@ -40,7 +40,7 @@ public extension View {
             .glassButton()
     }
 
-    /// The one size for every glass control in the app (owner, 2026-11-30: Play, Shuffle, Watch /
+    /// The one size for every glass control in the app (Play, Shuffle, Watch /
     /// Listen, Search and the tabs must match): the bar's type (headline, semibold), icons at the
     /// text's scale, and the system's control size for the platform.
     func glassControl() -> some View {
@@ -113,8 +113,7 @@ private struct MaterialButtonStyle: ButtonStyle {
     }
 }
 
-/// The label of a round glass button, at the one size every such button uses (medium; owner,
-/// 2026-11-28). The glass circle sizes itself around it. `large` is for play/pause.
+/// The label of a round glass button, at the one size every such button uses (medium). The glass circle sizes itself around it. `large` is for play/pause.
 public struct GlassIcon: View {
     let title: String
     let systemImage: String
@@ -156,7 +155,7 @@ public struct GlassIcon: View {
 
 /// A menu that looks like the app's glass buttons: round (a `GlassIcon` label: sort and filter,
 /// ⋯, the player's menus) or a text button like Shuffle (a `Label`). The Mac draws menus itself
-/// and ignores the glass button style (owner, 2026-11-30: ⋯ wasn't glass), so there the menu is
+/// and ignores the glass button style (⋯ wasn't glass), so there the menu is
 /// borderless and its label carries the system's interactive glass, padded to the glass buttons'
 /// exact size. Elsewhere it is the glass button style itself.
 public struct GlassMenu<Items: View, MenuLabel: View>: View {

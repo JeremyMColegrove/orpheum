@@ -31,7 +31,7 @@ struct MusicBottomPlayer: View {
 /// What's playing, as a full-width bar along the bottom: the seekable progress along its top edge,
 /// then the cover and song (choosing them opens Now Playing; the cover shows the
 /// full screen symbol while the pointer is over the bar), previous / play-pause / next in the middle, and the times and Stop on the
-/// right (owner, 2026-12-02).
+/// right.
 /// It doesn't shrink while scrolling.
 struct MusicBanner: View {
     let music: MusicPlayer

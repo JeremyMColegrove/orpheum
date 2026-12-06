@@ -11,7 +11,7 @@ import PhotosUI
 /// and centred on iPhone), over a blur of the cover; then the songs. Choosing a song plays the
 /// playlist from it. Smart playlists are read-only, with a Smart badge.
 ///
-/// The page is one system list (owner, 2026-11-30), so the system keeps focus, deleting and
+/// The page is one system list, so the system keeps focus, deleting and
 /// reordering; removing a song from its menu moves focus to the song above. Each song's menu has Move Up, Move
 /// Down and Remove from This Playlist, sent at once; iPhone and iPad also swipe to delete.
 ///
@@ -659,7 +659,7 @@ private struct EditableSongRow: View {
             Image(systemName: "minus.circle.fill")
                 .font(.system(size: 20))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .red)
+                .foregroundStyle(.white, Palette.destructive)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }

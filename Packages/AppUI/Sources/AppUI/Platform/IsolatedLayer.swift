@@ -8,7 +8,7 @@ import SwiftUI
 /// with interactive system controls. SwiftUI re-syncs every system menu in a tree whenever that
 /// tree updates, even menus that didn't change; an open menu holding a button (Subtitles' "Subtitle
 /// Timing…", Audio's "Audio Delay…") was rebuilt by every clock tick and flickered while playing
-/// (2026-12-01). In a host of its own, the content redraws as often as it likes and the tree
+///. In a host of its own, the content redraws as often as it likes and the tree
 /// around it, controls and menus, never hears of it.
 ///
 /// It takes the size its content asks for when the layout around it is worked out, and keeps it:
@@ -20,7 +20,7 @@ import SwiftUI
 /// content is handed over again only when the key (or the metrics or colour scheme) changes; every
 /// other update of the tree around it leaves it alone, and the content follows the models it reads
 /// by itself. For a panel of system controls over a player whose screen updates many times while
-/// a title loads (the Info panel, 2026-12-02). Whatever the content captures must stay current
+/// a title loads (the Info panel). Whatever the content captures must stay current
 /// without being handed over again: models, and closures over the screen's `@State`.
 struct IsolatedLayer<Content: View>: View {
     let content: Content

@@ -2,7 +2,7 @@ import Foundation
 import MediaCore
 
 /// What plays, in order: the songs already played, the current one, and up next. Pure, so its rules
-/// are tests: shuffle never reorders the queue (owner, 2026-11-30) — with it on, each next song is
+/// are tests: shuffle never reorders the queue — with it on, each next song is
 /// taken at random out of Up Next, and with it off Up Next plays top to bottom; repeat one / all
 /// decide what follows a song that ends on its own; and a song can be in the queue twice (each
 /// entry has its own ID).
@@ -237,7 +237,7 @@ public struct MusicQueue: Equatable, Sendable {
     }
 
     /// Picked from Up Next: that song plays now and only it leaves Up Next; the songs before it
-    /// stay to come (owner, 2026-11-30). It moves to just after the songs heard and becomes
+    /// stay to come. It moves to just after the songs heard and becomes
     /// current. A song already heard is simply jumped to.
     @discardableResult
     public mutating func playNow(_ id: Entry.ID) -> Entry? {

@@ -62,7 +62,7 @@ protocol QualitySwitchHost: AnyObject {
 }
 
 /// How long opening a new stream has been taking, the server's conversions and the original apart
-/// (a conversion waits for the server to start converting: 5.8 s on the owner's server). A switch
+/// (a conversion waits for the server to start converting: 5.8 s on the test server). A switch
 /// at once opens the new stream this far ahead, where playback will have got to when it is ready,
 /// so it takes over without chasing the playing stream (in a conversion, each seek ahead waits
 /// for the server to convert that far).
@@ -173,7 +173,7 @@ final class QualitySwitcher {
     /// After a seek the buffer is empty by design: Auto doesn't judge it for this long.
     static let seekGrace: TimeInterval = 10
     /// A switch inside the buffer needs at least this long to open the new stream (a Plex
-    /// conversion took 5.8 s to open on the owner's server, 2026-11-28).
+    /// conversion took 5.8 s to open on the test server).
     static let minimumSeamlessLead: TimeInterval = 10
     static let maximumSeamlessLead: TimeInterval = 20
     /// Buffer kept in hand beyond the seamless lead, for the handover itself.

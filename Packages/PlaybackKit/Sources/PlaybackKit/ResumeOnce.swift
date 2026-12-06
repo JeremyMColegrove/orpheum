@@ -60,7 +60,7 @@ enum Timeouts {
     static let load: Duration = .seconds(30)
 
     /// Opening a server conversion: the server may take a while to start converting (5.8 s on the
-    /// owner's server; longer for a 4K file with a subtitle burned in), but not forever. Without a
+    /// test server; longer for a 4K file with a subtitle burned in), but not forever. Without a
     /// deadline a server that never answered left the spinner up for good.
     static let conversionLoad: Duration = .seconds(90)
 

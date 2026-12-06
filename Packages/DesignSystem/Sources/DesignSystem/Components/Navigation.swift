@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Top tabs on TV and Mac (Home · Movies · TV Shows · Search): pills on one glass bubble, the
 /// selected one white. Hovered (Mac) or focused (Apple TV), a tab takes the system's interactive
-/// Liquid Glass, like the glass buttons beside it (owner, 2026-11-30). (Separate glass buttons
+/// Liquid Glass, like the glass buttons beside it. (Separate glass buttons
 /// blended in a container pinch into necks between tabs, so the bubble is one shape.)
 /// In a compact window each tab is its icon alone.
 public struct PillTabBar<Tab: Hashable>: View {
@@ -117,7 +117,7 @@ private struct PillBody: View {
 
     /// Apple TV: the native lift. The focused tab is solid white with dark text, raised and
     /// shadowed; the selected tab, unfocused, is a lighter translucent pill, as in the system's
-    /// tab bar (owner, 2026-12-04: glass on the bar's glass didn't show focus).
+    /// tab bar (glass on the bar's glass didn't show focus).
     private var tvBody: some View {
         configuration.label
             .font(.system(size: metrics.headlineSize, weight: .semibold))
@@ -149,7 +149,7 @@ private struct PillBody: View {
                 if selected { Capsule().fill(Palette.primaryFill) }
             }
             // Before OS 26 a focused tab has no glass to show it: the white ring then. On 26 the
-            // glass is the focus, as on the system's glass buttons (owner, 2026-11-30).
+            // glass is the focus, as on the system's glass buttons.
             .overlay {
                 if isFocused, !Self.hasGlass {
                     Capsule()

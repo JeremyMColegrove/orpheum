@@ -20,7 +20,7 @@ import Testing
         #expect(!plan.notes.contains { if case .frameProcessingSkipped = $0 { true } else { false } })
     }
 
-    /// The owner's setup, with every picture stage built.
+    /// The reference setup, with every picture stage built.
     static let withStages: PlaybackEnvironment = {
         var environment = Environments.target
         environment.device.nativeFeatures.formUnion([.upscaling, .sharpening, .frameInterpolation])

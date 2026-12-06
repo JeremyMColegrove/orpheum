@@ -3,7 +3,7 @@ import MediaCore
 import Testing
 @testable import PlaybackPlanner
 
-/// The owner's setup (Apple TV, Dolby Vision TV, 5.1 receiver) with the finished native engine:
+/// The reference setup (Apple TV, Dolby Vision TV, 5.1 receiver) with the finished native engine:
 /// these tests pin the target behaviour. `NativeFeatureTests` covers what's built today.
 private let tv = Environments.target
 
@@ -344,7 +344,7 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
         #expect(plan.subtitles.renderer == .engine)
     }
 
-    // The M3 AVPlayer policy, unchanged.
+    // The AVPlayer subtitle policy.
     @Test(arguments: [("srt", true, true), ("vtt", true, true), ("ass", true, false), ("ssa", true, false), ("smi", true, false),
                       ("mov_text", false, true), ("eia_608", false, true), ("pgs", false, false), ("vobsub", false, false),
                       ("dvd_subtitle", false, false), ("ass", false, false), ("srt", false, false)])

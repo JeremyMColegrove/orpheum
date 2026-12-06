@@ -12,9 +12,8 @@ import Observation
 ///   them; with them showing, it acts (`click()`).
 /// - Back puts away one thing at a time: the screen's own layer (a panel, Up Next, a row of
 ///   buttons, a scrub), then the controls, then it leaves; with the controls hidden, one Back
-///   leaves. A snap double press (two quick Backs) leaves at once from anywhere (owner,
-///   2026-12-02, replacing the 2026-12-01 rule that a second Back within a second did nothing:
-///   it left the player feeling stuck once the controls had hidden).
+///   leaves. A snap double press (two quick Backs) leaves at once from anywhere. No Back is ever
+///   swallowed: ignoring a second press made the player feel stuck.
 @MainActor
 @Observable
 public final class PlayerControls {

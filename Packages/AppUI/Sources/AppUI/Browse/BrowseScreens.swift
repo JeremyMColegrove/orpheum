@@ -77,7 +77,7 @@ struct BrowseScreen: View {
     }
 }
 
-/// What a search covers. Each mode searches only its own kinds (owner, 2026-11-30): Watch's All
+/// What a search covers. Each mode searches only its own kinds: Watch's All
 /// is movies and shows, Listen's is artists, albums and songs. The page, its layout and its
 /// results are the same in both; only these scopes differ.
 enum SearchScope: String, CaseIterable, Hashable {
@@ -145,7 +145,7 @@ enum SearchScope: String, CaseIterable, Hashable {
     /// How many of each kind All shows (a shelf per kind).
     static let shelfLimit = 30
 
-    /// All's shelves, in a fixed order (owner, M8) so they don't move as you type; music in the
+    /// All's shelves, in a fixed order so they don't move as you type; music in the
     /// order you'd look for it. Each mode's All has only its own kinds; empty kinds are left out.
     static let shelves: [(ItemType, String)] = [(.movie, "Movies"), (.show, "TV Shows"), (.artist, "Artists"),
                                                 (.album, "Albums"), (.track, "Songs")]
@@ -187,7 +187,7 @@ enum SearchPlacement {
     /// iPad on iOS 26: the system's, on the tab view; the system's search tab turns into the field.
     case tabView
     /// The Search page's own system field: Apple TV's full-screen keyboard (dictation, typing from
-    /// an iPhone); iPhone's, pinned open under the page's bar (owner, 2026-12-03: the tab view's
+    /// an iPhone); iPhone's, pinned open under the page's bar (the tab view's
     /// field sat at the top, collapsed under the bar until the page was pulled down); iOS 18–25's
     /// search bar on iPad (a tab view's field would show in every tab's bar).
     case page
@@ -483,7 +483,7 @@ struct ItemPoster: View {
 
 // MARK: Sort and filter
 
-/// One round glass button holding library, sort and filters (owner, 2026-11-29: kept out of the
+/// One round glass button holding library, sort and filters (kept out of the
 /// page so it never interrupts focus). The icon fills in while anything narrows the grid.
 struct BrowseOptionsMenu: View {
     let model: BrowseModel

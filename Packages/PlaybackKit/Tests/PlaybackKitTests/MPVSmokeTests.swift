@@ -65,7 +65,7 @@ struct MPVSmokeTests {
 }
 
 /// Engines freed while mpv is busy sending events (closing the player, the next title). Teardown
-/// must be clean. (It did not reproduce the owner's EXC_BAD_ACCESS in `drainEvents`, even under
+/// must be clean. (It did not reproduce an EXC_BAD_ACCESS in `drainEvents`, even under
 /// Address Sanitizer, before the wakeup-bridge fix.)
 @MainActor
 @Suite struct MPVEngineLifetimeTests {

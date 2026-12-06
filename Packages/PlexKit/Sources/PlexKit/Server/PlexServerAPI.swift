@@ -138,8 +138,8 @@ struct PlexServerAPI: MediaServerBackend {
                                               from: Endpoint.children(self, ratingKey: id.key), using: JSONDecoder()).MediaContainer
         let items = (container.Metadata ?? []).compactValues().map { $0.item(serverID: serverID) }
         // An artist's `children` leaves albums out: some artists get none (`size: 0`), others only
-        // some, although every one of those albums names them as its artist (verified 2026-11-30:
-        // 38 of 85 artists on the owner's server). The library's album listing, filtered by artist,
+        // some, although every one of those albums names them as its artist (verified:
+        // 38 of 85 artists on the test server). The library's album listing, filtered by artist,
         // has them all, so artists use that.
         if container.viewGroup?.value == "album", let section = container.librarySectionID?.value {
             let response = try await http.decode(ContainerResponse<MetadataContainer>.self,
@@ -181,7 +181,7 @@ struct PlexServerAPI: MediaServerBackend {
     }
 
     /// Plex refuses remote playback of personal media when neither the owner nor the viewer has the
-    /// required subscription. NOT VERIFIED (the owner has Plex Pass, so it can't be reproduced): we
+    /// required subscription. NOT VERIFIED (the test account has Plex Pass, so it can't be reproduced): we
     /// assume the refusal is HTTP 403 on a non-local connection. Local playback is never affected.
     /// A part key that is a whole web address rather than a path on the server.
     static func externalURL(_ key: String) -> URL? {

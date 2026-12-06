@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Every title's page (movies, shows, seasons, episodes, music): backdrop, logo, metadata,
 /// ratings, version badges, actions. Movies and episodes stack Cast, Extras and Reviews below;
-/// shows put their seasons, Extras and Cast & crew in the shared pill tabs (owner, 2026-11-28; 2026-12-02).
+/// shows put their seasons, Extras and Cast & crew in the shared pill tabs .
 struct DetailScreen: View {
     @State var model: ItemDetailModel
     /// The spinner waits a moment: the cached title usually arrives first, and a flash of it reads as a stutter.

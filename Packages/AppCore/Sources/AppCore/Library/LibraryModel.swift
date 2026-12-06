@@ -7,7 +7,7 @@ import os
 
 /// The signed-in account's servers and the library cache, for the UI.
 ///
-/// Every server the account can use is connected at once (multi-server decision, M1); browsing reads
+/// Every server the account can use is connected at once (multi-server decision); browsing reads
 /// the merged cache, which shows immediately (even offline) while servers connect and sync in the
 /// background (`SyncCoordinator`). Screens re-read the cache when `revision` changes.
 @MainActor
@@ -64,7 +64,7 @@ public final class LibraryModel {
     public private(set) var revision = 0
     /// The title being played, if any; the app shows the player over everything while it is set.
     public private(set) var nowPlaying: PlayerModel?
-    /// Music (M9): its queue and player, alongside browsing; paused while a video plays.
+    /// Music: its queue and player, alongside browsing; paused while a video plays.
     public private(set) var music: MusicPlayer!
     /// Every server's playlists and their edits.
     public private(set) var playlists: PlaylistsModel!

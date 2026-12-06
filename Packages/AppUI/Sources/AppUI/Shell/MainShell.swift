@@ -23,7 +23,7 @@ enum Route: Hashable {
     case diagnostics
 }
 
-/// Listen's Library tab: a menu of these, each opening its own page (owner, 2026-12-02: one tab
+/// Listen's Library tab: a menu of these, each opening its own page (one tab
 /// for the three on every device, so Listen fits the iPhone's five tabs without a More tab).
 enum MusicSection: Hashable, CaseIterable, Identifiable {
     case artists, albums, songs
@@ -61,7 +61,7 @@ enum MusicSection: Hashable, CaseIterable, Identifiable {
 /// every device.
 enum MainTab: Hashable, CaseIterable {
     /// The user, Watch / Listen, Settings: a gear with no title, left of Home and so one step away
-    /// (owner, 2026-12-01: right of Search isn't possible, the system always puts its search tab
+    /// (right of Search isn't possible, the system always puts its search tab
     /// last).
     case profile
     case home, playlists, movies, shows, library, search
@@ -181,7 +181,7 @@ struct MainShell: View {
         _search = State(initialValue: SearchQuery(mode: library.mode))
     }
 
-    /// One navigation on every device (owner, 2026-11-30): the system's tab view, drawn the
+    /// One navigation on every device: the system's tab view, drawn the
     /// platform's way (iPhone's bottom bar, iPad's and Apple TV's top bar, the Mac's toolbar),
     /// with Search as its search tab. Each tab has its
     /// own page stack (`pages(for:)`).
@@ -198,7 +198,7 @@ struct MainShell: View {
                     }
                 } else {
                     #if os(tvOS)
-                    // Apple TV: names only, as in the TV app (owner, 2026-12-01). Search keeps the
+                    // Apple TV: names only, as in the TV app. Search keeps the
                     // system's magnifying glass.
                     Tab(value: tab, role: tab == .search ? .search : nil) {
                         stack(for: tab)
@@ -212,7 +212,7 @@ struct MainShell: View {
                     #endif
                 }
             }
-            // Watch / Listen isn't a tab any more; it needs a new home (owner, 2026-11-30).
+            // Watch / Listen isn't a tab any more; it needs a new home.
         }
         .modifier(TabViewSearch(query: search, library: library))
         #if os(tvOS)
@@ -249,7 +249,7 @@ struct MainShell: View {
         .toolbar(removing: .title)
         // The window draws its toolbar (the tabs) above everything in it: while the player, Now
         // Playing or the Watch / Listen logo covers the shell, it's hidden, with the close,
-        // minimize and full-screen buttons (owner, 2026-12-01). Other devices present those in a
+        // minimize and full-screen buttons. Other devices present those in a
         // full-screen cover instead (`SignedInRoot`).
         .toolbarVisibility(isCovered ? .hidden : .automatic, for: .windowToolbar)
         #endif
@@ -276,7 +276,7 @@ struct MainShell: View {
 
     /// A tab chosen. The switch is a tab only to sit in the bar: choosing it switches mode and
     /// leaves the tab be. Choosing the tab that's showing again returns it to its first page, as
-    /// in the system's apps (owner, 2026-12-01).
+    /// in the system's apps.
     private func select(_ chosen: MainTab) {
         if chosen == .switchMode { return switchMode(library, reduceMotion: reduceMotion) }
         if chosen == tab, paths[chosen]?.isEmpty == false {
@@ -565,11 +565,11 @@ extension View {
         #endif
     }
 
-    /// A tab's first page runs full-bleed with no system bar (owner, 2026-11-28); pushed pages
+    /// A tab's first page runs full-bleed with no system bar; pushed pages
     /// show the system's bar and back button (`systemBackButton()`); Apple TV uses the remote's
     /// Back button. Mac: the window toolbar stays but shows nothing (no title, no
     /// background, no system back button). Hiding it took the close, minimize and full-screen
-    /// buttons with it (owner, 2026-11-30: keep them).
+    /// buttons with it (keep them).
     @ViewBuilder
     func hidesNavigationChrome(_ hidden: Bool = true) -> some View {
         #if os(macOS)
@@ -584,8 +584,7 @@ extension View {
 
 extension View {
     /// Every pushed page: the system's navigation bar and back button, so the system's back
-    /// gestures work on every device (iPhone/iPad edge swipe, Mac trackpad and ⌘[) (owner,
-    /// 2026-11-30). The bar floats over the page, which keeps the same room at the top.
+    /// gestures work on every device (iPhone/iPad edge swipe, Mac trackpad and ⌘[). The bar floats over the page, which keeps the same room at the top.
     /// Apple TV: no bar; the remote's Back button.
     /// `systemBackButton()` on a pushed page; nothing on a tab's first page.
     @ViewBuilder
@@ -636,7 +635,7 @@ extension PlatformActions {
     static let topRowHeight: CGFloat = 40
 
     /// How much of a page the window toolbar covers: none, it's solid and pages start below it
-    /// (owner, 2026-11-30).
+    ///.
     static var toolbarHeight: CGFloat { 0 }
 
     /// A top row with its spacing above and below. Mac: a little room under the solid toolbar.

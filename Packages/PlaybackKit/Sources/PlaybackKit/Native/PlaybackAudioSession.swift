@@ -17,7 +17,7 @@ enum PlaybackAudioSession {
         #endif
     }
 
-    /// For music (M9): long-form audio routing (AirPlay, the system's audio route picker), playing
+    /// For music: long-form audio routing (AirPlay, the system's audio route picker), playing
     /// on in the background (`UIBackgroundModes` audio), multichannel kept as for video.
     static func activateForMusic() async {
         #if os(iOS) || os(tvOS)

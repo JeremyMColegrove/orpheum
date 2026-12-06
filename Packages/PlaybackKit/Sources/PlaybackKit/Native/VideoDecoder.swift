@@ -10,7 +10,7 @@ import VideoToolbox
 /// The renderer could decode the compressed samples itself, but its own decoding is paced lazily:
 /// while nothing else on screen redraws it misses about one frame in every 200 ms (dropped before
 /// display, with every sample on time), on any frame rate. Decoded frames are shown on time
-/// (docs/decisions.md, 2026-11-28). This is also how Safari and other players feed the layer.
+/// (docs/native-engine.md). This is also how Safari and other players feed the layer.
 ///
 /// Frames come out of the decoder in decode order; `FrameReorder` hands them on in presentation
 /// order. `DecodeFailurePolicy` decides when failures mean more than a damaged frame: the session

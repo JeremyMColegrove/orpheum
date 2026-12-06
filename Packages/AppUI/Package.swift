@@ -1,7 +1,7 @@
 // swift-tools-version:6.0
 import PackageDescription
 
-// Every screen of the app, shared by the macOS, tvOS and iOS targets (M5.5, docs/decisions.md).
+// Every screen of the app, shared by the macOS, tvOS and iOS targets (docs/decisions.md).
 // Screens are SwiftUI over AppCore's models and DesignSystem's components and tokens; the app
 // targets keep only scenes, windows, menus and platform input.
 let package = Package(

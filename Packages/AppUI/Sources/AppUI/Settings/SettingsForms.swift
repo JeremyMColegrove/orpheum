@@ -3,10 +3,10 @@ import DesignSystem
 import MediaCore
 import SwiftUI
 
-// Settings look like the system's own (owner, 2026-11-29): plain grouped lists with native rows
+// Settings look like the system's own: plain grouped lists with native rows
 // (toggles, pickers that show their value, labelled values), short one-line footers, no custom
 // chrome. Always a page in the app, never a separate window. The sections are shared; how you move
-// between categories follows each platform (owner):
+// between categories follows each platform:
 // - Mac: a sidebar of categories beside the selected category's list, like System Settings.
 // - Apple TV: a list of categories, each opening its own page, like the TV's Settings app: the
 //   title centred at the top, the list on the right, and on the left the category's large symbol,
@@ -207,7 +207,7 @@ struct SettingsPage<Content: View, Top: View>: View {
     }
     @Environment(\.metrics) private var metrics
     @Environment(AppModel.self) private var model
-    /// Too narrow for the side and the list together (owner, 2026-12-01).
+    /// Too narrow for the side and the list together.
     @State private var isNarrow = false
 
     /// Below this page width the side hides: the list needs about half of it to read well.
@@ -368,7 +368,7 @@ extension SettingsPage where Top == EmptyView {
 }
 
 /// A wide settings page's two columns: the symbol, preview or profile on the left, the list on the
-/// right taking at least half the width (owner, 2026-12-01: the list was squeezed into the right
+/// right taking at least half the width (the list was squeezed into the right
 /// with empty space on the left). Apple TV: the left side is a fixed width, so every settings page
 /// has the list in the same place, starting just left of centre as in the Settings app.
 private struct SideAndList: Layout {
@@ -395,14 +395,14 @@ private struct SideAndList: Layout {
 /// The list as tall as its rows, so a short one sits in the middle of its column (level with the
 /// side) and a long one fills the column and scrolls. Sizes the list's frame rather than adding
 /// scroll margins: a scroll view keeps its old offset when margins change after it appears, which
-/// left some pages at the top (owner, 2026-12-01). The content's height doesn't depend on the
+/// left some pages at the top. The content's height doesn't depend on the
 /// frame's, so this settles in one pass.
 private struct FitsContentHeight: ViewModifier {
     /// Extra room (Apple TV: a focused row grows past the first and last rows' edges).
     var slack: CGFloat = 0
     @State private var height: CGFloat?
     /// Shown even if no measurement arrives (Apple TV's tab view can leave a list unmeasured, which
-    /// left the profile page with only its switch button showing; owner, 2026-12-01).
+    /// left the profile page with only its switch button showing).
     @State private var timedOut = false
 
     func body(content: Content) -> some View {
@@ -428,7 +428,7 @@ private struct FitsContentHeight: ViewModifier {
 /// A setting with a list of values. Every platform shares the values and their names; how you pick
 /// differs: a native picker on the Mac (pop-up) and iPhone (menu); on Apple TV a row that opens
 /// `SettingsChoiceScreen`. The system's own tvOS picker page came up blank when pushed from a
-/// settings page (owner, 2026-11-29), so Apple TV uses a page of ours in the same style.
+/// settings page, so Apple TV uses a page of ours in the same style.
 enum SettingsChoice: Hashable {
     case audioLanguage, subtitleMode, subtitleLanguage, hideControls
     case subtitleSize, subtitleColor, subtitleEdge, subtitleBackground

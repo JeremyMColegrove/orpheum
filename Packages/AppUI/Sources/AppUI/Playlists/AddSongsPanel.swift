@@ -4,7 +4,7 @@ import LibraryStore
 import MediaCore
 import SwiftUI
 
-// "Add Songs" from a playlist's ⋯: the same panel everywhere (owner, 2026-11-30). Mac and Apple
+// "Add Songs" from a playlist's ⋯: the same panel everywhere. Mac and Apple
 // TV: it slides in from the right over the dimmed playlist, like Now Playing's Up Next; clicking
 // the dimmed playlist, Back (Menu) or Escape closes it. iPhone and iPad: the same panel in a
 // drawer that rests at half height, the playlist still showing and usable above it.

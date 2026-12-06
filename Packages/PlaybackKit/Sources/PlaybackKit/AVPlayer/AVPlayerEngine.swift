@@ -292,7 +292,7 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
             return Track(id: id, kind: .subtitle, language: option.extendedLanguageTag ?? option.locale?.identifier,
                          title: option.displayName, isDefault: option == legibleGroup?.defaultOption)
         }
-        // Only formats the app can draw are offered (owner decision: no engine switch for subtitles).
+        // Only formats the app can draw are offered (no engine switch for subtitles).
         for sidecar in sources where SubtitlePolicy.isOffered(sidecar, on: .avPlayer) {
             sidecars[sidecar.trackID] = sidecar
             subtitles.append(Track(id: sidecar.trackID, kind: .subtitle, language: sidecar.language, title: sidecar.title,
@@ -305,7 +305,7 @@ public final class AVPlayerEngine: NSObject, PlayerAdapter {
     /// AVFoundation adds options that aren't tracks in the file (verified on macOS 27): a "Forced"
     /// copy of every text track (only its forced lines), and on-device speech transcription
     /// ("English (US) Transcribed", no media subtype). Neither is offered. Forced-subtitle handling
-    /// (M5) will use the backend's `forced` flag on real tracks instead.
+    /// will use the backend's `forced` flag on real tracks instead.
     static func isRealSubtitleTrack(_ option: AVMediaSelectionOption) -> Bool {
         !option.mediaSubTypes.isEmpty && !option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
     }

@@ -174,7 +174,7 @@ for ext in mp4 mkv; do
     -map 0:v -map 1:a -map_metadata 2 -map_chapters 2 "${H264[@]}" -c:a aac "$WORK/chapters.$ext"
 done
 
-# ---- Gapless music (M9) -----------------------------------------------------------------------
+# ---- Gapless music -----------------------------------------------------------------------
 # One continuous 3 s, 441 Hz stereo sine at 44.1 kHz, cut at sample 60,417 (1.37 s: inside a codec
 # frame for FLAC, MP3 and AAC alike), each half encoded on its own. Played back to back, the halves
 # must join into the original wave: no samples lost or added, no click (MusicEngineTests).

@@ -3,7 +3,7 @@ import MediaCore
 import Observation
 import PlaybackKit
 
-/// Where settings live. Local for now (`UserDefaultsSettingsStore`); CloudKit sync comes in M10
+/// Where settings live. Local for now (`UserDefaultsSettingsStore`); CloudKit sync comes later
 /// behind the same protocol. Never holds secrets: tokens stay in the Keychain.
 public protocol SettingsStore: AnyObject, Sendable {
     func data(forKey key: String) -> Data?
@@ -87,7 +87,7 @@ public final class AppSettings {
         shareDiagnostics = store.value(Bool.self, forKey: Keys.shareDiagnostics) ?? true
     }
 
-    /// Send the developer a report when something goes wrong (on by default; owner, 2026-12-05):
+    /// Send the developer a report when something goes wrong (on by default):
     /// the error and the app's recent log, scrubbed, through Apple's iCloud (`DiagnosticsUploader`,
     /// PRIVACY.md). Nothing is sent while everything works.
     public var shareDiagnostics: Bool {
@@ -235,7 +235,7 @@ struct KnownServer: Codable, Equatable, Sendable {
 }
 
 /// The app's two halves, each with its own sections: movies and shows, or music. Only one is open
-/// at a time; switching closes what's playing (owner, 2026-11-30).
+/// at a time; switching closes what's playing.
 public enum AppMode: String, Codable, Sendable, CaseIterable {
     case watch, listen
 

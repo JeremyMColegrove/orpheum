@@ -3,8 +3,8 @@ import DesignSystem
 import MediaCore
 import SwiftUI
 
-/// Listen's Library tab: Artists, Albums and Songs as a menu, each opening its page (owner,
-/// 2026-12-02), as in Apple Music's Library. One tab for the three on every device, so Listen
+/// Listen's Library tab: Artists, Albums and Songs as a menu, each opening its page, as in
+/// Apple Music's Library. One tab for the three on every device, so Listen
 /// fits the iPhone's five tabs (more go under the system's More tab, whose own navigation doubled
 /// the back button).
 struct MusicLibraryScreen: View {
@@ -39,7 +39,7 @@ struct MusicLibraryScreen: View {
                 // The app's own row on every device, not the system's list cell (on Apple TV a white
                 // platter the light text vanishes on, scaled past the screen's edges): a dark raised
                 // fill when focused or pressed and a slight lift on TV, full width, the label lined
-                // up with the title (owner, 2026-12-02).
+                // up with the title.
                 .buttonStyle(ListRowButtonStyle())
                 .listRowInsets(EdgeInsets(top: metrics.layout == .tv ? 4 : 1, leading: metrics.screenMargin - rowPadding,
                                           bottom: metrics.layout == .tv ? 4 : 1, trailing: metrics.screenMargin - rowPadding))

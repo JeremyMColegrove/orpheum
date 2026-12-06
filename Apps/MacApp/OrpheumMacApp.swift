@@ -25,13 +25,13 @@ struct OrpheumMacApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
-            // Settings is a page in the app, not a window (owner).
+            // Settings is a page in the app, not a window.
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { model.showsSettings = true }
                     .keyboardShortcut(",", modifiers: .command)
                     .disabled(!isSignedIn)
             }
-            // The profile's items (the window has no profile button; owner, 2026-11-30).
+            // The profile's items (the window has no profile button).
             CommandGroup(after: .appSettings) {
                 Divider()
                 Button("Switch User…") { model.showsUserSwitcher = true }
@@ -40,7 +40,7 @@ struct OrpheumMacApp: App {
                 Button("Sign Out") { model.signOut() }
                     .disabled(!isSignedIn)
             }
-            // View → Watch / Listen, as the switch at the top of Home (owner, 2026-11-30).
+            // View → Watch / Listen, as the switch at the top of Home.
             CommandGroup(before: .toolbar) {
                 Button("Watch") { switchMode(to: .watch) }
                     .keyboardShortcut("1", modifiers: .command)

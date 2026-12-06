@@ -7,7 +7,7 @@ import PlexKit
 import Testing
 @testable import AppCore
 
-/// MPV on the owner's real files, streamed from the server into an on-screen Metal layer, as the
+/// MPV on real files on the test server, streamed from the server into an on-screen Metal layer, as the
 /// app plays them: the picture reaches the output, audio opens a real device (at volume 0), and
 /// what mpv reports (decoder, output, network speed, warnings) is printed for diagnosis.
 /// Read-only: no progress is reported. Runs when the Debug Mac app has written its developer session.

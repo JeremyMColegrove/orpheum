@@ -5,7 +5,7 @@ import Observation
 import os
 import PlaybackKit
 
-/// Music (M9): the queue, one music engine playing it gapless (`MusicOutput`), the server told
+/// Music: the queue, one music engine playing it gapless (`MusicOutput`), the server told
 /// where playback is, and the system's Now Playing. Lives as long as the library, independent of
 /// the video player: music keeps playing while you browse, and pauses when a video starts.
 ///
@@ -93,7 +93,7 @@ public final class MusicPlayer {
         failed = []
         sources = [:]
         if let entry = queue.current { start(entry) }
-        // Starting music opens Now Playing, on every device (owner, 2026-11-30): it's the screen
+        // Starting music opens Now Playing, on every device: it's the screen
         // for music, made to be seen.
         showsNowPlaying = true
     }

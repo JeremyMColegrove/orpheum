@@ -108,8 +108,8 @@ private struct ActionButton: ViewModifier {
     }
 }
 
-/// Primary and accent: glass tinted with the accent colour, see-through like the rest (owner,
-/// 2026-11-30: an opaque tint made it a flat yellow button); the label is the system's, which the
+/// Primary and accent: glass tinted with the accent colour, see-through like the rest (an
+/// opaque tint makes a flat yellow button); the label is the system's, which the
 /// glass keeps legible. Secondary: clear glass.
 @available(iOS 26, macOS 26, tvOS 26, *)
 private struct GlassAction: ViewModifier {
@@ -174,7 +174,7 @@ private struct ActionLabelStyle: LabelStyle {
 }
 
 public extension View {
-    /// The app's action buttons, in the system's Liquid Glass on OS 26 (owner, 2026-11-30): the
+    /// The app's action buttons, in the system's Liquid Glass on OS 26: the
     /// primary action (Play, Sign In) prominent glass in the accent colour, everything else
     /// (Shuffle, Go to Album, More Info) clear glass. Both come from the system's sizing, so a
     /// primary and a secondary side by side always match; hover, focus and pressing are the
