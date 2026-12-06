@@ -7,10 +7,7 @@ import SwiftUI
 /// Settings… (⌘,), which opens the in-app Settings page, Switch User… and Sign Out. Everything else is shared with tvOS and iOS.
 @main
 struct OrpheumMacApp: App {
-    @State private var model = AppModel.live(
-        deviceName: Host.current().localizedName ?? "Mac",
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    )
+    @State private var model = AppModel.live(deviceName: Host.current().localizedName ?? "Mac")
 
     var body: some Scene {
         WindowGroup {
@@ -71,8 +68,7 @@ struct OrpheumMacApp: App {
 
     private func switchMode(to mode: AppMode) {
         guard let library = model.library else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        Task { await library.switchMode(to: mode, minimumDuration: AppMode.switchDuration(reduceMotion: reduceMotion)) }
+        AppUI.switchMode(library, to: mode, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private var isSignedIn: Bool {

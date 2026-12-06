@@ -18,18 +18,11 @@ public struct PlaylistID: Hashable, Sendable, Codable, CustomStringConvertible {
 /// A playlist on one server: songs, or videos (movies and episodes together).
 public struct Playlist: Sendable, Equatable, Identifiable, Codable {
     /// What a playlist holds. A playlist only ever holds one kind.
-    public enum Kind: Hashable, Sendable {
+    public enum Kind: OpenEnum {
         case audio, video, photo
         case other(String)
 
-        public init(rawValue: String) {
-            switch rawValue {
-            case "audio": self = .audio
-            case "video": self = .video
-            case "photo": self = .photo
-            default: self = .other(rawValue)
-            }
-        }
+        public static let known: [Self] = [.audio, .video, .photo]
 
         public var rawValue: String {
             switch self {
@@ -111,17 +104,6 @@ public struct Playlist: Sendable, Equatable, Identifiable, Codable {
         if item.id.serverID != id.serverID { return .otherServer }
         if !kind.accepts(item.type) { return .wrongKind(item.type) }
         return nil
-    }
-}
-
-extension Playlist.Kind: Codable {
-    public init(from decoder: Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }
 

@@ -141,7 +141,7 @@ extension AppMode {
 
 /// Starts a switch between Watch and Listen (the logo covers it; see `LibraryModel.switchMode`).
 @MainActor
-func switchMode(_ library: LibraryModel, to target: AppMode? = nil, reduceMotion: Bool) {
+public func switchMode(_ library: LibraryModel, to target: AppMode? = nil, reduceMotion: Bool) {
     Task { await library.switchMode(to: target, minimumDuration: AppMode.switchDuration(reduceMotion: reduceMotion)) }
 }
 
