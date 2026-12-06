@@ -84,11 +84,15 @@ public final class MusicPlayer {
 
     /// Plays `items` (songs) from the one at `index`; shuffled, from a random one when `index` is nil.
     public func play(_ items: [MediaItem], startingAt index: Int? = 0, shuffled: Bool = false) {
-        let tracks = items.filter { $0.type == .track }
+        let all = items.filter { $0.type == .track }
+        let chosen: ItemID? = all.isEmpty ? nil : index.map { all[min(max(0, $0), all.count - 1)].id }
+        // Without their server only downloaded songs play: the rest stay out of the queue.
+        let tracks = all.filter { library?.canPlay($0) ?? true }
         guard !tracks.isEmpty else { return }
         reportStopped()
         let repeatMode = queue.repeatMode
-        queue = MusicQueue(tracks, startAt: index.map { min($0, tracks.count - 1) }, shuffled: shuffled)
+        let startIndex: Int? = index == nil ? nil : (chosen.flatMap { id in tracks.firstIndex(where: { $0.id == id }) } ?? 0)
+        queue = MusicQueue(tracks, startAt: startIndex, shuffled: shuffled)
         queue.repeatMode = repeatMode
         failed = []
         sources = [:]

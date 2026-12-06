@@ -6,6 +6,38 @@ extension LibraryModel {
     /// Gives the library its downloads (the app does, where downloads are supported).
     func attachDownloads(_ manager: DownloadManager) {
         downloads = manager
+        manager.onFinishedChange = { [weak self] in self?.downloadsChanged() }
+    }
+
+    private func collectDownloadedIDs() -> Set<ItemID> {
+        guard let downloads else { return [] }
+        var ids = Set<ItemID>()
+        for record in downloads.completed {
+            ids.insert(record.itemID)
+            if let parent = record.item.parentID { ids.insert(parent) }
+            if let grandparent = record.item.grandparentID { ids.insert(grandparent) }
+        }
+        return ids
+    }
+
+    private func downloadsChanged() {
+        let ids = collectDownloadedIDs()
+        guard ids != downloadedIDs else { return }
+        downloadedIDs = ids
+        for model in browseModels.values { model.downloadedItems = ids }
+    }
+
+    /// Whether `item` can play now: something of it is downloaded, or its server isn't known to be
+    /// unreachable (while it connects, it may still answer).
+    public func canPlay(_ item: MediaItem) -> Bool {
+        downloadedIDs.contains(item.id) || !isUnreachable(item.id.serverID)
+    }
+
+    /// The server's connection failed (offline, asleep, away).
+    public func isUnreachable(_ serverID: String) -> Bool {
+        guard let server = servers.first(where: { $0.id == serverID }) else { return false }
+        if case .unavailable = server.status { return true }
+        return false
     }
 
     /// The backend to play a title of `serverID` with: downloaded parts play from their files, and

@@ -143,8 +143,11 @@ struct ItemPoster: View {
             unwatched: isUnwatched,
             unwatchedCount: unwatchedCount,
             aspectRatio: square ? 1 : Theme.posterAspectRatio,
-            maxPixelSize: 480
+            maxPixelSize: 480,
+            downloaded: library.downloadedIDs.contains(item.id)
         )
+        // Without its server only its page opens: dimmed, but still there to look at.
+        .opacity(library.canPlay(item) ? 1 : Theme.unavailableOpacity)
     }
 
     private var caption: String? {
@@ -235,6 +238,9 @@ struct BrowseOptionsMenu: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+                if library.downloads != nil {
+                    Toggle("Downloaded", isOn: $model.options.downloaded)
+                }
             }
             Section("Quality") {
                 ForEach(BrowseOptions.Quality.allCases, id: \.self) { quality in
@@ -293,6 +299,7 @@ extension BrowseModel {
         let text = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { parts.append("\u{201C}\(text)\u{201D}") }
         if let watch = options.watch { parts.append(watch.title) }
+        if options.downloaded { parts.append("Downloaded") }
         parts += BrowseOptions.Quality.allCases.filter(options.qualities.contains).map(\.title)
         if let genre = options.genre { parts.append(genre) }
         if let decade = options.decade { parts.append("\(String(decade))s") }

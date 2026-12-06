@@ -264,9 +264,10 @@ struct ResumeTile: View {
         Button { library.play(PlayRequest(item: item.id)) } label: {
             LandscapeCard(title: ItemText.tileTitle(item), caption: ItemText.tileCaption(item),
                           imageURL: library.imageURL(item.primaryImage ?? item.backdrop, serverID: item.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
-                          progress: ItemText.progress(item))
+                          progress: ItemText.progress(item), downloaded: library.downloadedIDs.contains(item.id))
         }
         .buttonStyle(TileButtonStyle())
+        .playableOffline(library.canPlay(item))
         .contextMenu {
             Button { openRoute(.item(item.id)) } label: { Label("Go to Page", systemImage: "info.circle") }
             if let show = item.grandparentID {

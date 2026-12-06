@@ -265,6 +265,15 @@ Details in docs/playback-architecture.md.
   connected its details win except for the media, which is the file's. Auto quality is off for a
   file on the device. Progress of a downloaded title played offline isn't sent yet, and isn't
   warned about.
+- **Marked and filtered:** a downloaded title shows a small arrow-in-circle (`DownloadedMark`) on
+  its artwork or beside its song title; a show, season, album or artist shows it while it holds
+  one. The library's `downloadedIDs` (titles plus their parents) drives the marks, `canPlay` and the
+  browse menu's Downloaded toggle (`LibraryFilter.onlyItems`).
+- **Without its server, only downloads play:** once a server's connection has failed
+  (`.unavailable`, not while it's still connecting), its titles that aren't downloaded are dimmed
+  (`Theme.unavailableOpacity`) and turned off in episode lists, Continue Watching and song lists;
+  browse posters are dimmed but still open their page. Starting music leaves those songs out of the
+  queue, starting at the first that can play when the one chosen can't.
 - **Downloads belong to the signed-in user:** signing out or switching household user deletes
   them (the next library waits for that), like the library cache.
 

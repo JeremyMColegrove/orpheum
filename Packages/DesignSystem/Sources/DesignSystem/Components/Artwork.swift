@@ -190,6 +190,26 @@ public struct WatchedMark: View {
     }
 }
 
+/// Kept on this device: a small arrow in a circle, on artwork and beside song titles.
+public struct DownloadedMark: View {
+    var onArtwork = true
+    @Environment(\.metrics) private var metrics
+
+    public init(onArtwork: Bool = true) {
+        self.onArtwork = onArtwork
+    }
+
+    public var body: some View {
+        Image(systemName: "arrow.down.circle.fill")
+            .font(.system(size: metrics.captionSize * (onArtwork ? 1.1 : 0.9), weight: .semibold))
+            .foregroundStyle(onArtwork ? Palette.text : Palette.textSecondary)
+            .background {
+                if onArtwork { Circle().fill(Palette.background.opacity(0.75)).padding(-2) }
+            }
+            .accessibilityLabel("Downloaded")
+    }
+}
+
 /// Artwork with the app's corner radius, an optional progress bar and corner marks: the picture
 /// part of every card.
 public struct CardArtwork: View {
@@ -200,11 +220,13 @@ public struct CardArtwork: View {
     let unwatched: Bool
     let unwatchedCount: Int?
     let watched: Bool
+    let downloaded: Bool
     let systemImage: String
     @Environment(\.metrics) private var metrics
 
     public init(imageURL: URL?, aspectRatio: CGFloat, maxPixelSize: Int, progress: Double? = nil, unwatched: Bool = false,
-                unwatchedCount: Int? = nil, watched: Bool = false, systemImage: String = "film") {
+                unwatchedCount: Int? = nil, watched: Bool = false, downloaded: Bool = false, systemImage: String = "film") {
+        self.downloaded = downloaded
         self.imageURL = imageURL
         self.aspectRatio = aspectRatio
         self.maxPixelSize = maxPixelSize
@@ -226,6 +248,9 @@ public struct CardArtwork: View {
                     WatchedMark().padding(metrics.cardRadius)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if downloaded { DownloadedMark().padding(metrics.cardRadius * 0.8) }
+            }
             .overlay(alignment: .bottom) {
                 if let progress { WatchProgressBar(progress) }
             }
@@ -244,11 +269,13 @@ public struct PosterCard: View {
     let aspectRatio: CGFloat
     let maxPixelSize: Int
     let showsTitle: Bool
+    let downloaded: Bool
     @Environment(\.metrics) private var metrics
 
     public init(title: String, caption: String?, imageURL: URL?, progress: Double? = nil, unwatched: Bool = false,
                 unwatchedCount: Int? = nil, aspectRatio: CGFloat = Theme.posterAspectRatio, maxPixelSize: Int = 480,
-                showsTitle: Bool = true) {
+                showsTitle: Bool = true, downloaded: Bool = false) {
+        self.downloaded = downloaded
         self.title = title
         self.caption = caption
         self.imageURL = imageURL
@@ -263,7 +290,7 @@ public struct PosterCard: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: metrics.captionSize * 0.5) {
             CardArtwork(imageURL: imageURL, aspectRatio: aspectRatio, maxPixelSize: maxPixelSize, progress: progress,
-                        unwatched: unwatched, unwatchedCount: unwatchedCount)
+                        unwatched: unwatched, unwatchedCount: unwatchedCount, downloaded: downloaded)
                 .cardFocusTarget()
             if showsTitle {
                 VStack(alignment: .leading, spacing: 1) {
@@ -285,10 +312,13 @@ public struct LandscapeCard: View {
     let imageURL: URL?
     let progress: Double?
     let watched: Bool
+    let downloaded: Bool
     let maxPixelSize: Int
     @Environment(\.metrics) private var metrics
 
-    public init(title: String, caption: String?, imageURL: URL?, progress: Double? = nil, watched: Bool = false, maxPixelSize: Int = 640) {
+    public init(title: String, caption: String?, imageURL: URL?, progress: Double? = nil, watched: Bool = false,
+                downloaded: Bool = false, maxPixelSize: Int = 640) {
+        self.downloaded = downloaded
         self.title = title
         self.caption = caption
         self.imageURL = imageURL
@@ -300,7 +330,7 @@ public struct LandscapeCard: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: metrics.captionSize * 0.5) {
             CardArtwork(imageURL: imageURL, aspectRatio: Theme.landscapeAspectRatio, maxPixelSize: maxPixelSize,
-                        progress: progress, watched: watched, systemImage: "play.rectangle")
+                        progress: progress, watched: watched, downloaded: downloaded, systemImage: "play.rectangle")
                 .cardFocusTarget()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: metrics.captionSize + 1, weight: .semibold)).foregroundStyle(Palette.text).lineLimit(1)

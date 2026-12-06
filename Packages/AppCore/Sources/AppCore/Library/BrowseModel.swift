@@ -56,8 +56,15 @@ public final class BrowseModel {
         self.needsSearchText = needsSearchText
     }
 
+    /// What's downloaded, with the shows, seasons, albums and artists holding it (the library keeps
+    /// it current): what the Downloaded filter lists.
+    var downloadedItems: Set<ItemID> = [] {
+        didSet { if options.downloaded, downloadedItems != oldValue { Task { await reload() } } }
+    }
+
     public var filter: LibraryFilter {
         var filter = options.apply(to: scope)
+        if options.downloaded { filter.onlyItems = downloadedItems }
         let text = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty {
             filter.text = text
@@ -226,10 +233,12 @@ public struct BrowseOptions: Equatable, Sendable {
     /// First year of a decade (1990).
     public var decade: Int?
     public var qualities: Set<Quality> = []
+    /// Only what's downloaded to this device.
+    public var downloaded = false
 
     public init() {}
 
-    public var isFiltered: Bool { watch != nil || genre != nil || decade != nil || !qualities.isEmpty }
+    public var isFiltered: Bool { watch != nil || genre != nil || decade != nil || !qualities.isEmpty || downloaded }
 
     func apply(to scope: LibraryFilter) -> LibraryFilter {
         var filter = scope

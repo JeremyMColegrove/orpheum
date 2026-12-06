@@ -130,9 +130,11 @@ private struct EpisodeCard: View {
             LandscapeCard(title: "\(episode.index.map { "\($0). " } ?? "")\(episode.title)",
                           caption: ItemText.remaining(episode) ?? ItemText.runtime(episode.duration),
                           imageURL: library.imageURL(episode.primaryImage, serverID: episode.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
-                          progress: episode.isWatched ? nil : ItemText.progress(episode), watched: episode.isWatched)
+                          progress: episode.isWatched ? nil : ItemText.progress(episode), watched: episode.isWatched,
+                          downloaded: library.downloadedIDs.contains(episode.id))
         }
         .buttonStyle(TileButtonStyle())
+        .playableOffline(library.canPlay(episode))
         .contextMenu { EpisodeMenu(model: model, episode: episode) }
         .accessibilityLabel("Play \(ItemText.episodeLabel(episode, includeTitle: true))")
     }

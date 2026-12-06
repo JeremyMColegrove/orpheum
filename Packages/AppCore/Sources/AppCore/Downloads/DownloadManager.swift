@@ -55,6 +55,8 @@ public final class DownloadManager {
     var retryAt: [String: Date] = [:]
     /// The address of each file being downloaded, for its next piece.
     @ObservationIgnored var sources: [String: PlaybackSource] = [:]
+    /// Told when a download finishes or a finished one goes (the library's Downloaded filter).
+    @ObservationIgnored var onFinishedChange: (@MainActor () -> Void)?
     @ObservationIgnored var wake: Task<Void, Never>?
     @ObservationIgnored var listening: Task<Void, Never>?
     @ObservationIgnored var saving: Task<Void, Never>?
@@ -206,6 +208,7 @@ public final class DownloadManager {
         for record in records { generation[record.id, default: 0] += 1 }
         records = []
         receivedBytes = [:]
+        onFinishedChange?()
         await saving?.value
         do {
             try await store.eraseAll()
@@ -225,7 +228,9 @@ public final class DownloadManager {
     @discardableResult
     func update(_ id: String, _ change: (inout DownloadRecord) -> Void) -> DownloadRecord? {
         guard let index = records.firstIndex(where: { $0.id == id }) else { return nil }
+        let wasFinished = records[index].status == .completed
         change(&records[index])
+        if wasFinished != (records[index].status == .completed) { onFinishedChange?() }
         records[index].updatedAt = now()
         let record = records[index]
         persist([record])
@@ -297,6 +302,7 @@ public final class DownloadManager {
         persist(recovered)
         await files.removeUnknownFiles(keeping: Set(records.filter { $0.status.isActive || $0.status == .completed }.map(\.id)))
         isLoaded = true
+        onFinishedChange?()
         network.onChange = { [weak self] state in self?.networkChanged(state) }
         let events = transport.events
         listening = Task { [weak self] in

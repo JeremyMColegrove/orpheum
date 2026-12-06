@@ -38,7 +38,7 @@ import Testing
     func download(_ items: [MediaItem], in library: LibraryModel) async throws {
         let downloads = try #require(library.downloads)
         downloads.download(items)
-        #expect(await eventually { items.allSatisfy { library.isDownloaded($0.id) } })
+        #expect(await eventually { items.allSatisfy { library.isDownloaded($0.id) } }, "\(downloads.records.map(\.status))")
     }
 
     @Test func aDownloadedMoviePlaysFromItsFileWithoutItsServer() async throws {

@@ -70,6 +70,9 @@ public final class LibraryModel {
     public private(set) var playlists: PlaylistsModel!
     /// Titles kept on this device; nil where downloads aren't offered (Apple TV) or couldn't be set up.
     public internal(set) var downloads: DownloadManager?
+    /// The downloaded titles, with every show, season, album and artist holding one (badges, the
+    /// Downloaded filter, what plays without a server).
+    public internal(set) var downloadedIDs: Set<ItemID> = []
     /// An error for the UI to show as an alert.
     public var alert: AlertContent?
     /// What the alert's retry button does, for the alert it was shown with (`showAlert`).
@@ -111,7 +114,7 @@ public final class LibraryModel {
     var onUnauthorized: @MainActor () -> Void = {}
     private var started = false
     /// Browse grids by scope, so a tab shows its last contents (and sort/filter) at once on return.
-    @ObservationIgnored private var browseModels: [String: BrowseModel] = [:]
+    @ObservationIgnored var browseModels: [String: BrowseModel] = [:]
     /// Full details (versions with their streams) fetched lately, by title pages and plays: a play
     /// asks the TV for the video's mode from these at once, before its own request returns.
     @ObservationIgnored private var recentDetails: [ItemID: MediaItemDetail] = [:]
@@ -357,6 +360,7 @@ public final class LibraryModel {
                             needsSearchText: Bool = false) -> BrowseModel {
         if let model = browseModels[key] { return model }
         let model = BrowseModel(scope: scope(), store: store, perTypeLimit: perTypeLimit, needsSearchText: needsSearchText)
+        model.downloadedItems = downloadedIDs
         browseModels[key] = model
         return model
     }

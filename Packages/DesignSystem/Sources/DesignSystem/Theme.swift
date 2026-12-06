@@ -7,6 +7,8 @@ public enum Theme {
     public static let posterAspectRatio: CGFloat = 2.0 / 3.0
     /// Episode stills and backdrops.
     public static let landscapeAspectRatio: CGFloat = 16.0 / 9.0
+    /// A title that can't play now (not downloaded, its server unreachable): still readable, clearly off.
+    public static let unavailableOpacity: Double = 0.4
 }
 
 /// Timings, from the approved mockups. Reduce Motion swaps movement for crossfades (`Motion.focus(reduced:)`).

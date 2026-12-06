@@ -50,9 +50,10 @@ struct SongListRow: View {
             SongRowLabel(song: song, leading: leading, isCurrent: isCurrent, isPlaying: music.isPlaying,
                          hovering: hovering, showsAlbumColumn: showsAlbumColumn && metrics.layout != .compact,
                          detailLine: detailLine, artworkURL: music.artworkURL(for: song, size: metrics.pixels(Int(coverSize * 2))),
-                         coverSize: coverSize, trailingInset: menuWidth)
+                         coverSize: coverSize, trailingInset: menuWidth, downloaded: library.downloadedIDs.contains(song.id))
         }
         .buttonStyle(SongRowButtonStyle(striped: striped, hovering: hovering, isCurrent: isCurrent))
+        .playableOffline(isCurrent || library.canPlay(song))
         #if !os(tvOS)
         .overlay(alignment: .trailing) {
             // "…" sits over the row's right end, outside its button, so it opens a menu rather than
@@ -141,6 +142,7 @@ private struct SongRowLabel: View {
     let artworkURL: URL?
     let coverSize: CGFloat
     let trailingInset: CGFloat
+    var downloaded = false
     @Environment(\.isFocused) private var isFocused
     @Environment(\.metrics) private var metrics
 
@@ -165,6 +167,9 @@ private struct SongRowLabel: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            if downloaded {
+                DownloadedMark(onArtwork: false)
+            }
             if showsAlbumColumn {
                 SongAlbumColumn(title: song.parentTitle)
             }
