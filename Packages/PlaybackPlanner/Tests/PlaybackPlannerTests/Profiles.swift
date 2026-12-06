@@ -114,6 +114,15 @@ enum Environments {
             audio: AudioRoute(maxPCMChannels: 2))),
     ]
 
+    // The entries of `all` that tests use on their own.
+    static var appleTV: PlaybackEnvironment { all[0].environment }
+    static var hdr10PlusTV: PlaybackEnvironment { all[3].environment }
+    static var sdrTV: PlaybackEnvironment { all[4].environment }
+    static var airPods: PlaybackEnvironment { all[5].environment }
+    static var macHDR: PlaybackEnvironment { all[6].environment }
+    static var macSDR: PlaybackEnvironment { all[7].environment }
+    static var iPhone: PlaybackEnvironment { all[8].environment }
+
     /// Everything on: the best any device could do. A plan below this must explain itself.
     static let ideal = PlaybackEnvironment(
         device: DeviceCapabilities(platform: .tvOS, engines: Set(EngineChoice.allCases), nativeFeatures: Set(NativeFeature.allCases),
