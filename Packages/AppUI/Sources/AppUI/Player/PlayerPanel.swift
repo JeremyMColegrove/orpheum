@@ -50,7 +50,7 @@ struct PlayerPanel: View {
             }
             .padding(Self.inset(metrics))
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .glassSurface(in: RoundedRectangle(cornerRadius: metrics.layout == .tv ? 44 : 28, style: .continuous))
+            .glassSurface(in: RoundedRectangle(cornerRadius: metrics.isTV ? 44 : 28, style: .continuous))
             .padding(.horizontal, metrics.screenMargin)
             .padding(.top, PlatformActions.hasWindows ? 44 : metrics.screenMarginVertical * 0.7)
             Spacer(minLength: 0)
@@ -67,7 +67,7 @@ struct PlayerPanel: View {
     }
 
     /// The space between the panel's edge and its pages.
-    static func inset(_ metrics: Metrics) -> CGFloat { metrics.layout == .tv ? 40 : 22 }
+    static func inset(_ metrics: Metrics) -> CGFloat { metrics.isTV ? 40 : 22 }
 
     // MARK: Header
 
@@ -262,7 +262,7 @@ private struct TimingPage: View {
                 .font(.system(size: metrics.captionSize - 2))
                 .foregroundStyle(Palette.textTertiary)
         }
-        .padding(.vertical, metrics.layout == .tv ? 12 : 4)
+        .padding(.vertical, metrics.isTV ? 12 : 4)
         #if os(tvOS)
         .focusSection()
         // Back from the popup: on the button it came from, once the panel is there.
@@ -358,7 +358,7 @@ private struct EpisodesPage: View {
     }
 
     /// Room above and below the tiles for the focused one to grow (Apple TV) without clipping.
-    private var lift: CGFloat { metrics.layout == .tv ? 24 : 4 }
+    private var lift: CGFloat { metrics.isTV ? 24 : 4 }
     /// The panel's inset: the row reaches the panel's edges and scrolls under them.
     private var edge: CGFloat { PlayerPanel.inset(metrics) }
 

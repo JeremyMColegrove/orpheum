@@ -11,7 +11,7 @@ import Testing
 
     @Test func serverRootSaysWhetherItConverts() throws {
         func decode(_ json: String) throws -> Bool? {
-            try JSONDecoder().decode(ContainerResponse<ServerRootDTO>.self, from: Data(json.utf8)).MediaContainer.transcoderVideo
+            try JSONDecoder().decode(ContainerResponse<ServerRootDTO>.self, from: Data(json.utf8)).MediaContainer.transcoderVideo?.value
         }
         #expect(try decode(#"{"MediaContainer":{"transcoderVideo":true}}"#) == true)
         #expect(try decode(#"{"MediaContainer":{"transcoderVideo":false}}"#) == false)

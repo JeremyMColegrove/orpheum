@@ -145,7 +145,7 @@ private struct DetailHeader: View {
                     Text(parent).textRole(.headline).foregroundStyle(Palette.textSecondary)
                 }
                 TitleLogo(title: item.title, logoURL: logoURL,
-                          maxHeight: metrics.layout == .tv ? 180 : metrics.layout == .regular ? 120 : 80,
+                          maxHeight: metrics.isTV ? 180 : metrics.layout == .regular ? 120 : 80,
                           role: item.type == .episode ? .title : .display)
                     .frame(maxWidth: metrics.heroTextWidth * 0.85, alignment: .leading)
                 MetadataLine(ItemText.metadataLine(item) + [ItemText.genres(item)].compactMap(\.self), badges: badges)
@@ -260,7 +260,7 @@ struct SummaryText: View {
         }
     }
 
-    private var lineLimit: Int { lines ?? (metrics.layout == .tv ? 3 : 4) }
+    private var lineLimit: Int { lines ?? (metrics.isTV ? 3 : 4) }
     private var truncates: Bool { expanded || fullHeight > clippedHeight + 1 }
 }
 
@@ -405,7 +405,7 @@ private struct ShowTabs: View {
                 PillTabBar(tabs.map { PillTabBar.Item($0.tab, title: $0.title) },
                            selection: Binding(get: { current }, set: { select($0) }))
                     .padding(.horizontal, metrics.screenMargin)
-                    .padding(.vertical, metrics.layout == .tv ? 12 : 4)
+                    .padding(.vertical, metrics.isTV ? 12 : 4)
             }
             .scrollClipDisabled()
             switch current {
@@ -711,7 +711,7 @@ private struct ReviewSheet: View {
                 .padding(.top, metrics.rowSpacing * 0.3)
             }
             .padding(metrics.screenMargin)
-            .frame(maxWidth: metrics.layout == .tv ? 1100 : 640, alignment: .leading)
+            .frame(maxWidth: metrics.isTV ? 1100 : 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .background(Palette.background)
@@ -733,7 +733,7 @@ private struct ReviewCard: View {
                 Text(review.text)
                     .textRole(.caption)
                     .foregroundStyle(Palette.textBody)
-                    .lineLimit(metrics.layout == .tv ? 5 : 4)
+                    .lineLimit(metrics.isTV ? 5 : 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 if let source = review.source {

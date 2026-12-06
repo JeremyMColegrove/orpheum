@@ -39,7 +39,7 @@ public struct PillTabBar<Tab: Hashable>: View {
 
     public var body: some View {
         // TV: a clear gap between pills, so a focused pill (which grows) never touches the selected one.
-        HStack(spacing: metrics.layout == .tv ? 18 : 4) {
+        HStack(spacing: metrics.isTV ? 18 : 4) {
             ForEach(items, id: \.tab) { item in
                 Button { selection = item.tab } label: {
                     if metrics.layout == .compact, let systemImage = item.systemImage {
@@ -61,7 +61,7 @@ public struct PillTabBar<Tab: Hashable>: View {
                 .accessibilityAddTraits(selection == item.tab ? .isSelected : [])
             }
         }
-        .padding(metrics.layout == .tv ? 8 : 4)
+        .padding(metrics.isTV ? 8 : 4)
         .frame(minHeight: minHeight)
         .glassSurface(in: Capsule())
         .focusGroup()
@@ -142,8 +142,8 @@ private struct PillBody: View {
         configuration.label
             .font(.system(size: metrics.headlineSize, weight: .semibold))
             .foregroundStyle(selected ? Palette.onPrimary : highlighted ? Palette.text : Palette.text.opacity(0.9))
-            .padding(.horizontal, metrics.headlineSize * (metrics.layout == .tv ? 0.65 : 0.8))
-            .padding(.vertical, metrics.headlineSize * (metrics.layout == .tv ? 0.3 : 0.38))
+            .padding(.horizontal, metrics.headlineSize * (metrics.isTV ? 0.65 : 0.8))
+            .padding(.vertical, metrics.headlineSize * (metrics.isTV ? 0.3 : 0.38))
             .modifier(PillGlass(highlighted: highlighted))
             .background {
                 if selected { Capsule().fill(Palette.primaryFill) }

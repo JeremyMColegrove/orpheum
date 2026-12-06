@@ -82,7 +82,7 @@ struct ProfileSummary: View {
     let stats: WatchStats?
     @Environment(\.metrics) private var metrics
 
-    private var isTV: Bool { metrics.layout == .tv }
+    private var isTV: Bool { metrics.isTV }
     private var isCompact: Bool { metrics.layout == .compact }
 
     var body: some View {

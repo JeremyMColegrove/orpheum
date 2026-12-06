@@ -116,7 +116,7 @@ extension LibraryStore {
     /// server returned them after an edit, adding it if it's new. Entries are left as they are.
     public func savePlaylist(_ playlist: Playlist, editedAt: Date = Date()) async throws {
         try await writer.write { db in
-            try db.execute(sql: "INSERT OR IGNORE INTO server (id) VALUES (?)", arguments: [playlist.id.serverID])
+            try db.ensureServer(playlist.id.serverID)
             try Self.upsertPlaylist(db, playlist)
             try db.execute(sql: "UPDATE playlist SET editedAt = ? WHERE serverID = ? AND key = ?",
                            arguments: [editedAt, playlist.id.serverID, playlist.id.key])
@@ -162,7 +162,7 @@ extension LibraryStore {
     func savePlaylistListing(_ playlists: [Playlist], serverID: String, listedAt: Date,
                              removingOthers: Bool = true) async throws -> (stale: [Playlist], removed: Int) {
         try await writer.write { db in
-            try db.execute(sql: "INSERT OR IGNORE INTO server (id) VALUES (?)", arguments: [serverID])
+            try db.ensureServer(serverID)
             var stale: [Playlist] = []
             for playlist in playlists {
                 let saved = try Row.fetchOne(db, sql: """
@@ -183,15 +183,10 @@ extension LibraryStore {
                 if changed { stale.append(playlist) }
             }
             guard removingOthers else { return (stale, 0) }
-            let keep = Set(playlists.map(\.id.key))
-            let existing = try Row.fetchAll(db, sql: """
-                SELECT id, key FROM playlist WHERE serverID = ? AND (editedAt IS NULL OR editedAt < ?)
-                """, arguments: [serverID, listedAt])
-            let gone = existing.filter { !keep.contains($0["key"]) }.map { $0["id"] as Int64 }
-            for id in gone {
-                try db.execute(sql: "DELETE FROM playlist WHERE id = ?", arguments: [id])
-            }
-            return (stale, gone.count)
+            // Playlists edited here after the listing started aren't deleted for missing from it.
+            let removed = try db.deleteRows(from: "playlist", "SELECT id, key FROM playlist WHERE serverID = ? AND (editedAt IS NULL OR editedAt < ?)",
+                                            arguments: [serverID, listedAt], keeping: Set(playlists.map(\.id.key)))
+            return (stale, removed)
         }
     }
 

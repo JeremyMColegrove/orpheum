@@ -26,23 +26,23 @@ struct MusicLibraryScreen: View {
                 RouteLink(.musicSection(section)) {
                     Label {
                         Text(section.title)
-                            .font(.system(size: metrics.layout == .tv ? 34 : 20))
+                            .font(.system(size: metrics.isTV ? 34 : 20))
                             .foregroundStyle(Palette.text)
                     } icon: {
                         Image(systemName: section.systemImage)
-                            .font(.system(size: metrics.layout == .tv ? 30 : 18, weight: .medium))
+                            .font(.system(size: metrics.isTV ? 30 : 18, weight: .medium))
                             .foregroundStyle(Palette.accent)
-                            .frame(width: metrics.layout == .tv ? 48 : 28)
+                            .frame(width: metrics.isTV ? 48 : 28)
                     }
-                    .padding(.vertical, metrics.layout == .tv ? 0 : 2)
+                    .padding(.vertical, metrics.isTV ? 0 : 2)
                 }
                 // The app's own row on every device, not the system's list cell (on Apple TV a white
                 // platter the light text vanishes on, scaled past the screen's edges): a dark raised
                 // fill when focused or pressed and a slight lift on TV, full width, the label lined
                 // up with the title.
                 .buttonStyle(ListRowButtonStyle())
-                .listRowInsets(EdgeInsets(top: metrics.layout == .tv ? 4 : 1, leading: metrics.screenMargin - rowPadding,
-                                          bottom: metrics.layout == .tv ? 4 : 1, trailing: metrics.screenMargin - rowPadding))
+                .listRowInsets(EdgeInsets(top: metrics.isTV ? 4 : 1, leading: metrics.screenMargin - rowPadding,
+                                          bottom: metrics.isTV ? 4 : 1, trailing: metrics.screenMargin - rowPadding))
                 .listRowBackground(Color.clear)
             }
         }
@@ -51,7 +51,7 @@ struct MusicLibraryScreen: View {
     }
 
     /// `ListRowButtonStyle`'s padding at the label's sides, taken back off the row's insets.
-    private var rowPadding: CGFloat { metrics.layout == .tv ? 20 : 10 }
+    private var rowPadding: CGFloat { metrics.isTV ? 20 : 10 }
 }
 
 /// One of Library's sections: the library grid (Artists, Albums) or list (Songs), with the

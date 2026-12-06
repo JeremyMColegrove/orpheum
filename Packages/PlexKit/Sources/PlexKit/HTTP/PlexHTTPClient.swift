@@ -36,7 +36,7 @@ struct PlexHTTPClient: Sendable {
         }
     }
 
-    func decode<T: Decodable>(_ type: T.Type, from request: PlexRequest, using decoder: JSONDecoder) async throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, from request: PlexRequest, using decoder: JSONDecoder = JSONDecoder()) async throws -> T {
         let data = try await data(for: request)
         do {
             return try decoder.decode(T.self, from: data)

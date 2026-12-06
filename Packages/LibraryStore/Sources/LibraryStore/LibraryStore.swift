@@ -83,9 +83,7 @@ public final class LibraryStore: Sendable {
     /// Items matching `filter`, in its sort order. With search text and `.relevance`, best match first.
     public func items(matching filter: LibraryFilter, limit: Int = 100, offset: Int = 0) async throws -> [MediaItem] {
         let query = QueryBuilder(filter).select(limit: limit, offset: offset)
-        return try await writer.read { db in
-            try Self.decodeItems(Row.fetchCursor(db, sql: query.sql, arguments: query.arguments))
-        }
+        return try await fetchItems(query.sql, query.arguments)
     }
 
     /// A page of `items(matching:)` with the number of matches, read in one pass.
@@ -119,20 +117,15 @@ public final class LibraryStore: Sendable {
     }
 
     public func item(_ id: ItemID) async throws -> MediaItem? {
-        try await writer.read { db in
-            try Self.decodeItems(Row.fetchCursor(db, sql: "SELECT \(QueryBuilder.itemColumns) FROM item WHERE serverID = ? AND key = ?",
-                                                 arguments: [id.serverID, id.key])).first
-        }
+        try await fetchItems("SELECT \(QueryBuilder.itemColumns) FROM item WHERE serverID = ? AND key = ?", [id.serverID, id.key]).first
     }
 
     /// Cached children: seasons of a show, episodes of a season, albums of an artist, tracks of an album.
     public func children(of id: ItemID) async throws -> [MediaItem] {
-        try await writer.read { db in
-            try Self.decodeItems(Row.fetchCursor(db, sql: """
-                SELECT \(QueryBuilder.itemColumns) FROM item WHERE serverID = ? AND parentKey = ?
-                ORDER BY itemIndex IS NULL, itemIndex, sortKey, id
-                """, arguments: [id.serverID, id.key]))
-        }
+        try await fetchItems("""
+            SELECT \(QueryBuilder.itemColumns) FROM item WHERE serverID = ? AND parentKey = ?
+            ORDER BY itemIndex IS NULL, itemIndex, sortKey, id
+            """, [id.serverID, id.key])
     }
 
     /// The songs of these albums, album by album in the order given, each disc by disc. Albums
@@ -149,9 +142,7 @@ public final class LibraryStore: Sendable {
             WHERE item.type = 'track' AND (\(pairs))
             ORDER BY CASE \(order) END, item.parentIndex IS NULL, item.parentIndex, item.itemIndex IS NULL, item.itemIndex, item.sortKey, item.id
             """
-        return try await writer.read { db in
-            try Self.decodeItems(Row.fetchCursor(db, sql: sql, arguments: arguments))
-        }
+        return try await fetchItems(sql, arguments)
     }
 
     /// "Up next": for each show with an episode played since `since`, the first unwatched, unstarted
@@ -201,8 +192,7 @@ public final class LibraryStore: Sendable {
     /// Shows with the most recently added episodes, newest first (one query: Home's "New Episodes").
     /// Shows not in the cache are left out.
     public func recentlyAddedShows(limit: Int = 24) async throws -> [MediaItem] {
-        try await writer.read { db in
-            try Self.decodeItems(Row.fetchCursor(db, sql: """
+        try await fetchItems("""
                 WITH latest AS (
                     SELECT serverID, grandparentKey, MAX(addedAt) AS added FROM item
                     WHERE type = 'episode' AND grandparentKey IS NOT NULL AND addedAt IS NOT NULL
@@ -213,22 +203,19 @@ public final class LibraryStore: Sendable {
                 WHERE item.type = 'show'
                 ORDER BY latest.added DESC
                 LIMIT ?
-                """, arguments: [limit]))
-        }
+                """, [limit])
     }
 
     /// The same title on other servers: items of the same type sharing any catalogue ID.
     public func otherSources(of id: ItemID) async throws -> [MediaItem] {
-        try await writer.read { db in
-            try Self.decodeItems(Row.fetchCursor(db, sql: """
+        try await fetchItems("""
                 SELECT DISTINCT \(QueryBuilder.itemColumns), item.serverID, item.key FROM item
                 JOIN externalID other ON other.itemID = item.id
                 JOIN externalID mine ON mine.provider = other.provider AND mine.value = other.value
                 JOIN item me ON me.id = mine.itemID
                 WHERE me.serverID = ? AND me.key = ? AND item.serverID <> me.serverID AND item.type = me.type
                 ORDER BY item.serverID, item.key
-                """, arguments: [id.serverID, id.key]))
-        }
+                """, [id.serverID, id.key])
     }
 
     /// Genre names used by items matching `filter`, for filter pickers.
@@ -246,6 +233,11 @@ public final class LibraryStore: Sendable {
             try db.execute(sql: "UPDATE item SET playCount = ?, resumePosition = ?, lastPlayedAt = ? WHERE serverID = ? AND key = ?",
                            arguments: [playCount, resumePosition, lastPlayedAt, id.serverID, id.key])
         }
+    }
+
+    /// Items read by `sql`, which selects `QueryBuilder.itemColumns`.
+    private func fetchItems(_ sql: String, _ arguments: StatementArguments) async throws -> [MediaItem] {
+        try await writer.read { db in try Self.decodeItems(Row.fetchCursor(db, sql: sql, arguments: arguments)) }
     }
 
     /// Payload plus the watch-state columns, which may be newer than the payload.
@@ -286,7 +278,7 @@ public final class LibraryStore: Sendable {
     @discardableResult
     func saveLibraries(_ libraries: [Library], serverID: String) async throws -> Int {
         try await writer.write { db in
-            try db.execute(sql: "INSERT OR IGNORE INTO server (id) VALUES (?)", arguments: [serverID])
+            try db.ensureServer(serverID)
             for (position, library) in libraries.enumerated() {
                 try db.execute(sql: """
                     INSERT INTO library (serverID, key, title, type, updatedAt, position) VALUES (?, ?, ?, ?, ?, ?)
@@ -294,13 +286,8 @@ public final class LibraryStore: Sendable {
                         updatedAt = excluded.updatedAt, position = excluded.position
                     """, arguments: [serverID, library.id, library.title, library.type.rawValue, library.updatedAt, position])
             }
-            let keep = Set(libraries.map(\.id))
-            let existing = try Row.fetchAll(db, sql: "SELECT id, key FROM library WHERE serverID = ?", arguments: [serverID])
-            let gone = existing.filter { !keep.contains($0["key"]) }.map { $0["id"] as Int64 }
-            for id in gone {
-                try db.execute(sql: "DELETE FROM library WHERE id = ?", arguments: [id])
-            }
-            return gone.count
+            return try db.deleteRows(from: "library", "SELECT id, key FROM library WHERE serverID = ?", arguments: [serverID],
+                                     keeping: Set(libraries.map(\.id)))
         }
     }
 
@@ -333,13 +320,8 @@ public final class LibraryStore: Sendable {
     func deleteItems(in library: Library, type: ItemType, keeping keep: Set<String>) async throws -> Int {
         try await writer.write { db in
             let libraryID = try self.libraryRowID(db, library)
-            let rows = try Row.fetchAll(db, sql: "SELECT id, key FROM item WHERE libraryID = ? AND type = ?",
-                                        arguments: [libraryID, type.rawValue])
-            let gone = rows.filter { !keep.contains($0["key"]) }.map { $0["id"] as Int64 }
-            for id in gone {
-                try db.cachedStatement(sql: "DELETE FROM item WHERE id = ?").execute(arguments: [id])
-            }
-            return gone.count
+            return try db.deleteRows(from: "item", "SELECT id, key FROM item WHERE libraryID = ? AND type = ?",
+                                     arguments: [libraryID, type.rawValue], keeping: keep)
         }
     }
 

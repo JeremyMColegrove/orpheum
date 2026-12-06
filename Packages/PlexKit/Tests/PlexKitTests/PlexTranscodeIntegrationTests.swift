@@ -6,7 +6,7 @@ import Testing
 /// Live checks of the transcode, Home-user and preview-thumbnail endpoints. Transcoding starts a temporary conversion on the server and
 /// stops it; it writes no watch history. Home users is read-only.
 @Suite(.tags(.integration), .serialized, .enabled(if: LiveSession.current != nil, "No Plex session"))
-struct PlexM5IntegrationTests {
+struct PlexTranscodeIntegrationTests {
     let session = LiveSession.current!
 
     /// `PLEX_TEST_TRANSCODE=1`; `PLEX_TEST_ITEM` picks the title (default Johnny English, 4100).

@@ -97,7 +97,7 @@ struct PlayerPrompts: View {
 
     /// Above the controls while they show (on Apple TV, above the Subtitles and Audio buttons too).
     private var promptLift: CGFloat {
-        metrics.layout == .tv
+        metrics.isTV
             ? metrics.rowSpacing * 4.4 + metrics.iconButtonSize * 1.4 + metrics.captionSize
             : metrics.rowSpacing * 4.2
     }
@@ -137,7 +137,7 @@ struct PromptCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(metrics.captionSize)
-            .frame(maxWidth: metrics.layout == .tv ? 520 : 320, alignment: .leading)
+            .frame(maxWidth: metrics.isTV ? 520 : 320, alignment: .leading)
             .glassSurface(in: RoundedRectangle(cornerRadius: metrics.cardRadius * 2))
     }
 }
@@ -153,7 +153,7 @@ struct NextUpCard: View {
         HStack(spacing: 0) {
             // Takes the text's height (fixedSize below), never its own: the still is cropped to it.
             Color.clear
-                .frame(width: metrics.layout == .tv ? 260 : 120)
+                .frame(width: metrics.isTV ? 260 : 120)
                 .frame(maxHeight: .infinity)
                 .overlay {
                     RemoteImage(url: library.imageURL(item.primaryImage, serverID: item.id.serverID, width: metrics.pixels(520), height: metrics.pixels(292)),
@@ -184,7 +184,7 @@ struct NextUpCard: View {
             .padding(metrics.captionSize * 0.8)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: metrics.layout == .tv ? 720 : metrics.layout == .regular ? 400 : 320)
+        .frame(maxWidth: metrics.isTV ? 720 : metrics.layout == .regular ? 400 : 320)
         .clipShape(RoundedRectangle(cornerRadius: metrics.cardRadius * 2))
         .glassSurface(in: RoundedRectangle(cornerRadius: metrics.cardRadius * 2))
         .focusGroup()

@@ -71,17 +71,17 @@ struct ListRowButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .padding(.vertical, metrics.layout == .tv ? 14 : 8)
-                .padding(.horizontal, metrics.layout == .tv ? 20 : 10)
+                .padding(.vertical, metrics.isTV ? 14 : 8)
+                .padding(.horizontal, metrics.isTV ? 20 : 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(fill, in: RoundedRectangle(cornerRadius: metrics.buttonRadius))
-                .scaleEffect(isFocused && metrics.layout == .tv && !reduceMotion ? 1.02 : 1)
+                .scaleEffect(isFocused && metrics.isTV && !reduceMotion ? 1.02 : 1)
                 .animation(Motion.focus(reduced: reduceMotion), value: isFocused)
                 .contentShape(Rectangle())
         }
 
         private var fill: Color {
-            if isFocused { return metrics.layout == .tv ? Palette.raised : Palette.surface }
+            if isFocused { return metrics.isTV ? Palette.raised : Palette.surface }
             return configuration.isPressed ? Palette.surface : .clear
         }
     }

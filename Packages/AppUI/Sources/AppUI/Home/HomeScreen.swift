@@ -24,12 +24,12 @@ struct HomeScreen: View {
                 LazyVStack(alignment: .leading, spacing: metrics.rowSpacing) {
                     if !model.hasLoaded {
                         HomeSkeleton(heroHeight: metrics.layout == .compact ? heroHeight
-                                     : pageTopInset + metrics.pageHeaderTop + (metrics.layout == .tv ? 440 : 280))
+                                     : pageTopInset + metrics.pageHeaderTop + (metrics.isTV ? 440 : 280))
                     } else if !model.featured.isEmpty {
                         HeroCarousel(items: model.featured, height: heroHeight)
                     } else {
                         // No hero: the rows start below the top bar.
-                        Color.clear.frame(height: max(metrics.layout == .tv ? 140 : 80, pageTopInset + 12))
+                        Color.clear.frame(height: max(metrics.isTV ? 140 : 80, pageTopInset + 12))
                     }
                     ForEach(model.rows) { row in
                         HomeRow(row: row)
@@ -110,7 +110,7 @@ private struct HeroCarousel: View {
             VStack(alignment: .leading, spacing: metrics.bodySize * 0.7) {
                 TitleLogo(title: item.title,
                           logoURL: library.imageURL(item.logo, serverID: item.id.serverID, width: metrics.pixels(800), height: metrics.pixels(300)),
-                          maxHeight: metrics.layout == .tv ? 200 : metrics.layout == .regular ? 120 : 90)
+                          maxHeight: metrics.isTV ? 200 : metrics.layout == .regular ? 120 : 90)
                     .frame(maxWidth: metrics.layout == .compact ? 300 : metrics.heroTextWidth * 0.8, alignment: .leading)
                 MetadataLine(ItemText.metadataLine(item) + [ItemText.genres(item)].compactMap(\.self),
                              badges: ItemText.titleBadges(item))

@@ -106,7 +106,7 @@ private struct MaterialButtonStyle: ButtonStyle {
                         Capsule().fill(.ultraThinMaterial)
                     }
                 }
-                .scaleEffect(configuration.isPressed ? 0.95 : isFocused && metrics.layout == .tv ? 1.08 : 1)
+                .scaleEffect(configuration.isPressed ? 0.95 : isFocused && metrics.isTV ? 1.08 : 1)
                 .animation(Motion.focus, value: isFocused)
                 .contentShape(Capsule())
         }

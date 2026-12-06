@@ -55,7 +55,7 @@ private struct ActionButtonBody: View {
             }
             .scaleEffect(scale)
             .opacity(isEnabled ? 1 : 0.45)
-            .shadow(color: .black.opacity(isFocused && metrics.layout == .tv ? 0.5 : 0), radius: 20, y: 10)
+            .shadow(color: .black.opacity(isFocused && metrics.isTV ? 0.5 : 0), radius: 20, y: 10)
             .animation(Motion.focus(reduced: reduceMotion), value: isFocused)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: metrics.buttonRadius))
@@ -70,7 +70,7 @@ private struct ActionButtonBody: View {
         switch kind {
         case .primary: highlighted ? Palette.accent : Palette.primaryFill
         case .accent: Palette.accent
-        case .secondary: highlighted && metrics.layout == .tv ? Palette.text.opacity(0.28) : Palette.glass
+        case .secondary: highlighted && metrics.isTV ? Palette.text.opacity(0.28) : Palette.glass
         }
     }
 
@@ -84,7 +84,7 @@ private struct ActionButtonBody: View {
 
     private var scale: CGFloat {
         if configuration.isPressed { return 0.97 }
-        return isFocused && metrics.layout == .tv && !reduceMotion ? 1.05 : 1
+        return isFocused && metrics.isTV && !reduceMotion ? 1.05 : 1
     }
 }
 

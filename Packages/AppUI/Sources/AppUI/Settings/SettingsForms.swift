@@ -75,7 +75,7 @@ struct SettingsCategoryScreen: View {
 
     var body: some View {
         // On Apple TV the subtitle preview takes the left side, so the list leaves it out.
-        let previewOnSide = category == .subtitles && metrics.layout == .tv
+        let previewOnSide = category == .subtitles && metrics.isTV
         SettingsPage(title: category.title, side: previewOnSide ? .subtitlePreview : .symbol(category.systemImage)) {
             SettingsSections(category: category, inlinePreview: !previewOnSide)
         }
@@ -235,7 +235,7 @@ struct SettingsPage<Content: View, Top: View>: View {
         .edgeToEdgeOnTV()
     }
 
-    private var isTV: Bool { metrics.layout == .tv }
+    private var isTV: Bool { metrics.isTV }
 
     private var sideBySide: some View {
         SideAndList(sideWidth: isTV ? 640 : nil, spacing: isTV ? 100 : 48) {
@@ -841,7 +841,7 @@ private struct SubtitlePreview: View {
                 .clipShape(RoundedRectangle(cornerRadius: metrics.cardRadius))
                 .accessibilityHidden(true)
         } else {
-            let height: CGFloat = metrics.layout == .tv ? 200 : 120
+            let height: CGFloat = metrics.isTV ? 200 : 120
             screen(videoHeight: height)
                 .frame(height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 8))

@@ -39,6 +39,8 @@ public enum LayoutClass: Sendable, Hashable {
 /// (`@Environment(\.metrics)`), so there is one implementation per component.
 public struct Metrics: Sendable, Equatable {
     public let layout: LayoutClass
+    /// Ten-foot viewing: Apple TV.
+    public var isTV: Bool { layout == .tv }
 
     // MARK: Type scale (points)
 

@@ -46,7 +46,7 @@ struct PlayerChrome: View {
 
     private var top: some View {
         HStack(alignment: .center, spacing: 12) {
-            if metrics.layout != .tv {
+            if !metrics.isTV {
                 // A plain back arrow (like Netflix), not a glass button: it reads as "back to
                 // where you were" and sits with the title as one heading.
                 Button { model.close() } label: {

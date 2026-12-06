@@ -33,7 +33,7 @@ struct AlbumHeader: View {
                 .padding(.top, topSafeInset + metrics.pageHeaderTop)
             } else {
                 HStack(alignment: .bottom, spacing: metrics.cardSpacing * 1.6) {
-                    cover(size: metrics.layout == .tv ? 380 : 232)
+                    cover(size: metrics.isTV ? 380 : 232)
                     VStack(alignment: .leading, spacing: metrics.bodySize * 0.55) {
                         titleBlock(alignment: .leading)
                         MusicActions(item: item, playFocus: playFocus)
@@ -193,7 +193,7 @@ struct AlbumList: View {
         .onAppear { Task { playFocused = true } }
     }
 
-    private var rowInset: CGFloat { metrics.layout == .tv ? 20 : 12 }
+    private var rowInset: CGFloat { metrics.isTV ? 20 : 12 }
 
     /// A compilation's song names its own artist; a song by the album's artist doesn't repeat it.
     private func namesOwnArtist(_ song: MediaItem) -> Bool {

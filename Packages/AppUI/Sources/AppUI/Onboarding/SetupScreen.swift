@@ -72,7 +72,7 @@ struct SetupScreen: View {
 
     private var progress: some View {
         VStack(spacing: metrics.bodySize * 1.8) {
-            LogoMark(size: metrics.layout == .tv ? 140 : 80)
+            LogoMark(size: metrics.isTV ? 140 : 80)
             VStack(spacing: metrics.bodySize * 0.8) {
                 Text("Setting up your library…").textRole(.title)
                 ProgressBar(nil)
@@ -81,7 +81,7 @@ struct SetupScreen: View {
                     .foregroundStyle(Palette.textSecondary)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: metrics.layout == .tv ? 760 : 440)
+            .frame(maxWidth: metrics.isTV ? 760 : 440)
             if !library.servers.isEmpty {
                 VStack(spacing: 2) {
                     ForEach(library.servers) { server in
@@ -89,7 +89,7 @@ struct SetupScreen: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: metrics.cardRadius * 1.3))
-                .frame(maxWidth: metrics.layout == .tv ? 760 : 440)
+                .frame(maxWidth: metrics.isTV ? 760 : 440)
             }
         }
         .padding(metrics.screenMargin)

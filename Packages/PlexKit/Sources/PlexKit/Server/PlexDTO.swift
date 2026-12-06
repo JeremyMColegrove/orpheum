@@ -31,21 +31,8 @@ struct IdentityDTO: Decodable {
 /// The server's root (`/`): what it can do.
 struct ServerRootDTO: Decodable {
     /// The server has a video transcoder (false on servers without one, e.g. some NAS builds).
-    let transcoderVideo: Bool?
-
-    private enum CodingKeys: String, CodingKey { case transcoderVideo }
-
-    init(transcoderVideo: Bool?) { self.transcoderVideo = transcoderVideo }
-
     /// `true` in JSON, though some servers send `1`.
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let flag = try? container.decodeIfPresent(Bool.self, forKey: .transcoderVideo) {
-            transcoderVideo = flag
-        } else {
-            transcoderVideo = (try? container.decodeIfPresent(Int.self, forKey: .transcoderVideo)).map { $0 != 0 }
-        }
-    }
+    let transcoderVideo: LenientBool?
 }
 
 struct DirectoryDTO: Decodable {

@@ -82,7 +82,7 @@ public struct ShelfSkeleton: View {
                 }
             }
             .padding(.horizontal, metrics.screenMargin)
-            .padding(.vertical, metrics.layout == .tv ? 24 : 8)
+            .padding(.vertical, metrics.isTV ? 24 : 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
         }

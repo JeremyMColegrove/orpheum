@@ -17,7 +17,7 @@ struct PlayerSubtitles: View {
         SubtitleLayers(content: SubtitleLayerView.Content(
             text: model.subtitleText, pictures: model.subtitlePictures, style: model.subtitleStyle,
             aspectRatio: model.videoAspectRatio, controlsVisible: controlsVisible,
-            lift: metrics.layout == .tv ? 300 : 130), onCanvas: model.setSubtitleCanvas)
+            lift: metrics.isTV ? 300 : 130), onCanvas: model.setSubtitleCanvas)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -59,7 +59,7 @@ struct SubtitleOverlay: View {
                 Spacer()
                 StyledSubtitleText(text: text, style: style, videoHeight: video.height)
                     .frame(maxWidth: video.width * 0.9)
-                    .padding(.bottom, controlsVisible ? max(margin, metrics.layout == .tv ? 300 : 130) : margin)
+                    .padding(.bottom, controlsVisible ? max(margin, metrics.isTV ? 300 : 130) : margin)
                     .animation(.easeOut(duration: 0.2), value: controlsVisible)
             }
             .frame(maxWidth: .infinity)

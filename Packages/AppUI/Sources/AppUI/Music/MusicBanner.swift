@@ -167,31 +167,13 @@ private struct BannerTimeline: View {
             .frame(height: thick ? 5 : 3)
             .frame(maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        dragging = min(1, max(0, drag.location.x / max(proxy.size.width, 1))) * duration
-                    }
-                    .onEnded { _ in
-                        if let target = dragging { music.seek(to: target) }
-                        dragging = nil
-                    }
-            )
+            .dragToSeek(music, width: proxy.size.width, dragging: $dragging)
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.15), value: thick)
         }
         // Taller than the bar: an easy target, without covering the row below much.
         .frame(height: 10)
-        .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue(ItemText.spokenDuration(time))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: music.seek(to: min(duration, music.currentTime + 10))
-            case .decrement: music.seek(to: max(0, music.currentTime - 10))
-            @unknown default: break
-            }
-        }
+        .seekAccessibility(music, time: time)
     }
 }
 #endif

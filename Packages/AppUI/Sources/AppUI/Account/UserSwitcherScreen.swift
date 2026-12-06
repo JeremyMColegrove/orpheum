@@ -37,14 +37,14 @@ struct UserSwitcherScreen: View {
             if let user = pinFor {
                 pinEntry(for: user)
             }
-            if metrics.layout != .tv {
+            if !metrics.isTV {
                 Button("Cancel") { dismiss() }
                     .actionButton(.secondary)
                     .shortcut(.escape, modifiers: [])
             }
         }
         .padding(metrics.screenMargin)
-        .frame(minWidth: metrics.layout == .regular ? 620 : nil, maxWidth: .infinity, maxHeight: metrics.layout == .tv ? .infinity : nil)
+        .frame(minWidth: metrics.layout == .regular ? 620 : nil, maxWidth: .infinity, maxHeight: metrics.isTV ? .infinity : nil)
         .background(Palette.background)
         .task { await load() }
         #if os(macOS)

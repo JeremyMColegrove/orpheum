@@ -85,15 +85,13 @@ public final class NativeEngine: PlayerAdapter {
     private var layerInWindow = false
     /// Frames went to the renderer before the layer was in a window: showing the picture needs a re-seek.
     private var framesSentOutsideWindow = false
-    /// The system's "audio renderer flushed" notification: the sound is re-sent from there.
-    private var audioFlushObserver: NSObjectProtocol?
+    /// System notifications: the audio renderer flushed or the output changed (the sound is re-sent
+    /// from there), and the video renderer needing a flush.
+    private var observers: [NSObjectProtocol] = []
     /// Bumped by every system flush, so only the latest one's check falls back to a re-seek.
     private var audioFlushID = 0
     /// One frame of the picture the renderer shows (the output rate, after any frame stage).
     public private(set) var frameDuration: TimeInterval?
-    private var videoFlushObserver: NSObjectProtocol?
-    /// The sound went to another output (`AudioOutputMonitor`).
-    private var outputObserver: NSObjectProtocol?
     /// When the video side recovered recently (`recoverVideo`): too many and playback fails.
     private var recoveries: [ContinuousClock.Instant] = []
     static let maxRecoveries = 3
@@ -121,28 +119,28 @@ public final class NativeEngine: PlayerAdapter {
         subtitles = SubtitleController(session: session, styledASS: styledASS, time: { [weak self] in self?.currentTime ?? 0 },
                                        onChange: { continuation.yield(.subtitle($0)) })
         tracer.observe(audio: audioRenderer, video: displayLayer.sampleBufferRenderer, clock: clock)
-        audioFlushObserver = NotificationCenter.default.addObserver(
-            forName: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: audioRenderer, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.audioWasFlushed() }
-        }
         AudioOutputMonitor.start()
-        outputObserver = NotificationCenter.default.addObserver(forName: AudioOutputMonitor.didChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.audioWasFlushed(reason: "audio output changed") }
-        }
-        videoFlushObserver = NotificationCenter.default.addObserver(
-            forName: AVSampleBufferVideoRenderer.requiresFlushToResumeDecodingDidChangeNotification,
-            object: displayLayer.sampleBufferRenderer, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.displayLayer.sampleBufferRenderer.requiresFlushToResumeDecoding else { return }
-                self.recoverVideo("the video renderer needs a flush to resume decoding")
-            }
-        }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically, object: audioRenderer,
+                               queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.audioWasFlushed() }
+            },
+            center.addObserver(forName: AudioOutputMonitor.didChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.audioWasFlushed(reason: "audio output changed") }
+            },
+            center.addObserver(forName: AVSampleBufferVideoRenderer.requiresFlushToResumeDecodingDidChangeNotification,
+                               object: displayLayer.sampleBufferRenderer, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.displayLayer.sampleBufferRenderer.requiresFlushToResumeDecoding else { return }
+                    self.recoverVideo("the video renderer needs a flush to resume decoding")
+                }
+            },
+        ]
     }
 
     isolated deinit {
-        if let audioFlushObserver { NotificationCenter.default.removeObserver(audioFlushObserver) }
-        if let videoFlushObserver { NotificationCenter.default.removeObserver(videoFlushObserver) }
-        if let outputObserver { NotificationCenter.default.removeObserver(outputObserver) }
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
         tickTask?.cancel()
         pipeline?.stop()
         continuation.finish()
@@ -474,27 +472,19 @@ public final class NativeEngine: PlayerAdapter {
             fail(failure)
             return
         }
-        if displayLayer.sampleBufferRenderer.status == .failed {
-            // Often the system interrupting the renderer (background, display change): a flush and
-            // re-seek brings it back. `recoverVideo` fails playback when it keeps happening.
-            let reason = displayLayer.sampleBufferRenderer.error?.localizedDescription ?? "the video renderer failed"
-            if state == .loading {
-                fail(.engine(reason))
-            } else {
-                recoverVideo(reason)
-            }
-            return
+        // A failed renderer (often the system interrupting it: background, display change) must be
+        // flushed to be used again, which a re-seek from here does; `recoverVideo` fails playback,
+        // so the user is told, when it keeps happening. A failed audio renderer would otherwise
+        // leave the picture playing in silence.
+        let failedRenderer: String? = if displayLayer.sampleBufferRenderer.status == .failed {
+            displayLayer.sampleBufferRenderer.error?.localizedDescription ?? "the video renderer failed"
+        } else if audioRenderer.status == .failed {
+            "audio output failed: \(audioRenderer.error?.localizedDescription ?? "unknown error")"
+        } else {
+            nil
         }
-        if audioRenderer.status == .failed {
-            // Never noticed before: the picture played on in silence. A failed renderer must be
-            // flushed to be used again, which re-sending from here does; it fails playback (so the
-            // user is told) when it keeps happening.
-            let reason = "audio output failed: \(audioRenderer.error?.localizedDescription ?? "unknown error")"
-            if state == .loading {
-                fail(.engine(reason))
-            } else {
-                recoverVideo(reason)
-            }
+        if let failedRenderer {
+            if state == .loading { fail(.engine(failedRenderer)) } else { recoverVideo(failedRenderer) }
             return
         }
         core.advance(status.buffer)

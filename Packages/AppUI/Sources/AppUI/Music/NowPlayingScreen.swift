@@ -247,7 +247,7 @@ struct NowPlayingScreen: View {
     /// TV, Mac, iPad: the stage (the cover and what's under it), with Up Next beside it on the
     /// right (on Apple TV too, not a row along the bottom).
     private var wide: some View {
-        let tv = metrics.layout == .tv
+        let tv = metrics.isTV
         return HStack(spacing: metrics.screenMargin) {
             stage
             if showsQueue {
@@ -266,7 +266,7 @@ struct NowPlayingScreen: View {
     /// never moves when they come and go). A window too small for all of that switches to the
     /// small-window controls (`mini`) instead.
     private var stage: some View {
-        let tv = metrics.layout == .tv
+        let tv = metrics.isTV
         return GeometryReader { proxy in
             let layout = Self.stageLayout(proxy.size)
             if settings.nowPlayingShowsNeighbours, !showsQueue {
@@ -390,9 +390,9 @@ struct NowPlayingScreen: View {
             .accessibilityHidden(true)
     }
 
-    private var belowSpacing: CGFloat { metrics.layout == .tv ? 22 : 12 }
+    private var belowSpacing: CGFloat { metrics.isTV ? 22 : 12 }
     /// Between the cover and the song's line.
-    private var stageGap: CGFloat { metrics.layout == .tv ? 32 : 18 }
+    private var stageGap: CGFloat { metrics.isTV ? 32 : 18 }
 
     /// A window too small for the full screen: narrower or shorter than the movie player's small
     /// window, or (wide layouts) too short for the song and controls under the cover.
@@ -503,7 +503,7 @@ struct NowPlayingScreen: View {
     private var closeButton: some View {
         Button { back() } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: metrics.layout == .tv ? 34 : 22, weight: .semibold))
+                .font(.system(size: metrics.isTV ? 34 : 22, weight: .semibold))
                 .foregroundStyle(Palette.text.opacity(0.55))
                 .frame(width: 56, height: 44)
                 .contentShape(Rectangle())
@@ -553,7 +553,7 @@ struct NowPlayingScreen: View {
                         .overlay { card.strokeBorder(Palette.stroke, lineWidth: 1) }
                 }
             }
-            .shadow(color: Palette.background.opacity(0.6), radius: metrics.layout == .tv ? 60 : 34, y: metrics.layout == .tv ? 28 : 16)
+            .shadow(color: Palette.background.opacity(0.6), radius: metrics.isTV ? 60 : 34, y: metrics.isTV ? 28 : 16)
             .id(url)
             .zIndex(Double(coverTurn))
             .transition(replace)
@@ -585,7 +585,7 @@ struct NowPlayingScreen: View {
     @ViewBuilder
     private var songLine: some View {
         if let song = music.current {
-            let size = metrics.layout == .tv ? metrics.bodySize : metrics.headlineSize
+            let size = metrics.isTV ? metrics.bodySize : metrics.headlineSize
             HStack(spacing: size * 0.5) {
                 EqualizerBars(playing: music.isPlaying && !music.isBuffering, color: tint ?? Palette.textSecondary)
                     .frame(width: size * 0.8, height: size * 0.75)
@@ -655,7 +655,7 @@ private struct NowPlayingControls: View {
     let collapse: () -> Void
     @Environment(\.metrics) private var metrics
 
-    private var tv: Bool { metrics.layout == .tv }
+    private var tv: Bool { metrics.isTV }
 
     var body: some View {
         Group {
@@ -815,7 +815,7 @@ private struct TransportButtonBody: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var tv: Bool { metrics.layout == .tv }
+    private var tv: Bool { metrics.isTV }
     /// The play circle's diameter: compact, the cover is the big thing.
     private var mainSize: CGFloat { tv ? 76 : metrics.layout == .compact ? 72 : 46 }
     /// The other icons' point size.
@@ -896,7 +896,7 @@ private struct NowPlayingTimeline: View {
         let duration = max(music.duration, 0.1)
         let time = dragging ?? music.currentTime
         let barHeight: CGFloat = metrics.layout == .regular ? 4 : 6
-        VStack(spacing: metrics.layout == .tv ? 10 : 6) {
+        VStack(spacing: metrics.isTV ? 10 : 6) {
             GeometryReader { proxy in
                 let fraction = min(1, max(0, time / duration))
                 ZStack(alignment: .leading) {
@@ -907,21 +907,12 @@ private struct NowPlayingTimeline: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 #if !os(tvOS)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { drag in
-                            dragging = min(1, max(0, drag.location.x / max(proxy.size.width, 1))) * duration
-                        }
-                        .onEnded { _ in
-                            if let target = dragging { music.seek(to: target) }
-                            dragging = nil
-                        }
-                )
+                .dragToSeek(music, width: proxy.size.width, dragging: $dragging)
                 #endif
                 .animation(.easeOut(duration: 0.15), value: dragging == nil)
             }
             // Taller than the bar where it can be dragged: an easy target.
-            .frame(height: metrics.layout == .tv ? barHeight : 18)
+            .frame(height: metrics.isTV ? barHeight : 18)
             HStack {
                 Text(ItemText.clock(time))
                 Spacer()
@@ -931,16 +922,7 @@ private struct NowPlayingTimeline: View {
             .foregroundStyle(Palette.textSecondary)
             .opacity(showsTimes || dragging != nil ? 1 : 0)
         }
-        .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue(ItemText.spokenDuration(time))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: music.seek(to: min(duration, music.currentTime + 10))
-            case .decrement: music.seek(to: max(0, music.currentTime - 10))
-            @unknown default: break
-            }
-        }
+        .seekAccessibility(music, time: time)
     }
 }
 
@@ -1032,7 +1014,7 @@ private struct QueueRow: View {
     @Environment(\.metrics) private var metrics
 
     var body: some View {
-        let size: CGFloat = metrics.layout == .tv ? 64 : 44
+        let size: CGFloat = metrics.isTV ? 64 : 44
         Button { music.playNow(entry.id) } label: {
             HStack(spacing: metrics.bodySize * 0.8) {
                 RemoteImage(url: music.artworkURL(for: entry.item, size: 120), maxPixelSize: 120, systemImage: "music.note")

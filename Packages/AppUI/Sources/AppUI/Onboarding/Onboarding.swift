@@ -39,7 +39,7 @@ struct WelcomeScreen: View {
             PosterWallBackground()
             VStack(spacing: metrics.bodySize) {
                 Spacer()
-                Wordmark(size: metrics.layout == .tv ? 88 : metrics.layout == .regular ? 56 : 44)
+                Wordmark(size: metrics.isTV ? 88 : metrics.layout == .regular ? 56 : 44)
                 Text("Everything on your server, beautifully played.")
                     .textRole(.headline)
                     .foregroundStyle(Palette.textSecondary)
@@ -73,7 +73,7 @@ struct PosterWallBackground: View {
             Palette.background
             PosterWall()
             RadialGradient(colors: [Palette.background.opacity(0.55), Palette.background.opacity(0.96)],
-                           center: .center, startRadius: 0, endRadius: metrics.layout == .tv ? 1100 : 700)
+                           center: .center, startRadius: 0, endRadius: metrics.isTV ? 1100 : 700)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -121,7 +121,7 @@ struct SignInScreen: View {
                     .accessibilityLabel("Back")
                     .shortcut(.escape, modifiers: [])
                 Spacer()
-                Wordmark(size: metrics.layout == .tv ? 52 : 30)
+                Wordmark(size: metrics.isTV ? 52 : 30)
                 Spacer()
                 Color.clear.frame(width: metrics.iconButtonSize, height: 1)
             }
@@ -146,7 +146,7 @@ struct SignInScreen: View {
         case .requestingCode, .finished:
             LoadingView("Getting a sign-in code…")
         case let .waiting(link):
-            if metrics.layout == .tv {
+            if metrics.isTV {
                 TVLinkLayout(link: link, serviceName: serviceName)
             } else {
                 BrowserLinkLayout(link: link, serviceName: serviceName, open: { openURL(link.prefilledURL ?? link.url) })
@@ -259,8 +259,8 @@ private struct CodeBox: View {
                 .textRole(.caption)
                 .foregroundStyle(Palette.textTertiary)
             Text(link.code)
-                .font(.system(size: metrics.layout == .tv ? 96 : 48, weight: .heavy).monospaced())
-                .tracking(metrics.layout == .tv ? 16 : 8)
+                .font(.system(size: metrics.isTV ? 96 : 48, weight: .heavy).monospaced())
+                .tracking(metrics.isTV ? 16 : 8)
                 .foregroundStyle(Palette.text)
                 .accessibilityLabel("Code")
                 .accessibilityValue(link.code.map(String.init).joined(separator: ", "))
