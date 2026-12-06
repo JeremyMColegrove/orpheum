@@ -197,28 +197,59 @@ private struct DetailActions: View {
         .focusGroup()
     }
 
+    /// Trailer beside Play; everything else under ⋯, so the row stays short. A download that has
+    /// started keeps its own button: its progress is worth seeing at a glance.
     @ViewBuilder
     private func secondaryButtons(target: MediaItem?) -> some View {
-        if let target, (target.resumePosition ?? 0) > 0, !target.isWatched {
-            Button { model.play(fromStart: true) } label: { Label("From the Start", systemImage: "backward.end.fill") }
-                .actionButton(.secondary)
-        }
         if let trailer = model.trailer {
             Button { library.play(PlayRequest(extra: trailer)) } label: { Label("Trailer", systemImage: "film") }
                 .actionButton(.secondary)
         }
-        if [.movie, .episode, .show, .season].contains(item.type) {
+        if library.downloads != nil, !library.downloadSummary(for: item).isEmpty {
+            DownloadButton(item: item)
+        }
+        if hasMoreActions(target: target) {
+            GlassMenu(round: true) {
+                moreActions(target: target)
+            } label: {
+                GlassIcon("More", systemImage: "ellipsis")
+            }
+            .help("More actions")
+        }
+    }
+
+    private func canStartOver(_ target: MediaItem?) -> Bool {
+        guard let target else { return false }
+        return (target.resumePosition ?? 0) > 0 && !target.isWatched
+    }
+
+    private var tracksWatched: Bool { [.movie, .episode, .show, .season].contains(item.type) }
+
+    private var canStartDownload: Bool {
+        library.downloads != nil && DownloadButton.isDownloadable(item) && library.downloadSummary(for: item).isEmpty
+    }
+
+    private func hasMoreActions(target: MediaItem?) -> Bool {
+        canStartOver(target) || tracksWatched || model.sources.count > 1 || canStartDownload
+    }
+
+    @ViewBuilder
+    private func moreActions(target: MediaItem?) -> some View {
+        if canStartOver(target) {
+            Button { model.play(fromStart: true) } label: { Label("Play from the Start", systemImage: "backward.end.fill") }
+        }
+        if tracksWatched {
             let watched = ItemText.isWatched(item)
             Button { Task { await model.setWatched(!watched) } } label: {
-                Label(watched ? "Unwatched" : "Watched", systemImage: watched ? "eye.slash" : "checkmark")
+                Label(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "eye.slash" : "checkmark")
             }
-            .actionButton(.secondary)
-            .help(watched ? "Mark as unwatched" : "Mark as watched")
         }
         if model.sources.count > 1 {
             VersionMenu(model: model)
         }
-        DownloadButton(item: item)
+        if canStartDownload {
+            Button { Task { await library.download(item) } } label: { Label("Download", systemImage: "arrow.down.circle") }
+        }
     }
 }
 
@@ -246,11 +277,12 @@ private struct PrimaryRowLayout<Secondary: View>: ViewModifier {
     }
 }
 
+/// The version picker, as a submenu of ⋯; its label names the one selected.
 private struct VersionMenu: View {
     let model: ItemDetailModel
 
     var body: some View {
-        GlassMenu {
+        Menu {
             Picker("Version", selection: Binding(get: { model.selectedSource?.id ?? "" }, set: { model.selectedSourceID = $0 })) {
                 ForEach(model.sources) { source in
                     Text(model.sources.contains { $0.serverName != source.serverName } ? "\(source.title) — \(source.serverName)" : source.title)
@@ -259,13 +291,12 @@ private struct VersionMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label(shortTitle, systemImage: "square.stack")
+            Label("Version: \(shortTitle)", systemImage: "square.stack")
         }
-        .help("Version")
     }
 
     private var shortTitle: String {
-        guard let source = model.selectedSource else { return "Version" }
+        guard let source = model.selectedSource else { return "Default" }
         return ItemText.badges(source.version).prefix(2).joined(separator: " · ")
     }
 }

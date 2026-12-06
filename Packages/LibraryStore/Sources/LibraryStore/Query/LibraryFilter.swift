@@ -36,6 +36,9 @@ public struct LibraryFilter: Sendable, Equatable {
     public var playedBefore: Date?
     /// Played at least this many times.
     public var minimumPlayCount: Int?
+    /// Only these items (e.g. what's downloaded, with the shows, seasons, albums and artists
+    /// holding it); nil: any. An empty set matches nothing.
+    public var onlyItems: Set<ItemID>?
     public var sort: LibrarySort = .relevance
 
     public init(text: String? = nil) {
