@@ -193,7 +193,7 @@ public final class PlaybackSession {
     var askedServerConverts = false
     #if os(tvOS)
     /// The original stream's TV mode, kept while a conversion plays (`DisplayModeHold`).
-    private var displayHold = DisplayModeHold<AVDisplayCriteria>()
+    var displayHold = DisplayModeHold<AVDisplayCriteria>()
     /// The plan's display criteria the held mode was made from, when complete (a frame rate known
     /// if one is matched): while the opened original's plan agrees, the held request is kept.
     private var expectedDisplay: DisplayCriteria?
