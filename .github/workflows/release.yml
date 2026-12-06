@@ -36,7 +36,7 @@ jobs:
           versions=$(read_key MARKETING_VERSION)
           builds=$(read_key CURRENT_PROJECT_VERSION)
           if [ -z "$versions" ] || [ "$(echo "$versions" | wc -l)" -ne 1 ] || [ "$(echo "$builds" | wc -l)" -ne 1 ]; then
-            echo "::error::Every target in project.yml needs the same MARKETING_VERSION and CURRENT_PROJECT_VERSION (found: $(echo $versions) / $(echo $builds))"
+            echo "::error::project.yml needs one MARKETING_VERSION and one CURRENT_PROJECT_VERSION (found: $(echo $versions) / $(echo $builds))"
             exit 1
           fi
           tag="v${versions}+${builds}"
