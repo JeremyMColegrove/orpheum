@@ -37,7 +37,8 @@ account). Turning the setting off drops them.
    - The name can't be changed or deleted later. If Xcode offers a different name, stop: the
      build setting `ORPHEUM_DIAGNOSTICS_CONTAINER` and the entitlements must match it.
    - The entitlements name the container as `iCloud.$(BUNDLE_ID_PREFIX)`, filled in at build
-     time. Xcode may add Push Notifications (`aps-environment`): harmless, the app uses no push. The project is generated, so anything changed in Xcode's UI other than the
+     time. The Apple TV app has Push Notifications (`aps-environment`): tvOS refuses CloudKit without it,
+     though the app uses no push. Xcode may add it to the others too; harmless. The project is generated, so anything changed in Xcode's UI other than the
      entitlements files is lost at the next `xcodegen generate`.
    - The device or Mac needs an iCloud account (separate from your developer account): Settings ›
      your name on iPhone, Settings › Users and Accounts on Apple TV, System Settings on the Mac.

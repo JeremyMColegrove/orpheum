@@ -12,6 +12,11 @@
 	<array>
 		<string>iCloud.$(BUNDLE_ID_PREFIX)</string>
 	</array>
+	<!-- tvOS requires push with CloudKit (App Store validation: "Missing Entitlement"), though
+	     the app sends and receives no notifications. Xcode sets production when it exports
+	     for the App Store. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.icloud-services</key>
 	<array>
 		<string>CloudKit</string>
