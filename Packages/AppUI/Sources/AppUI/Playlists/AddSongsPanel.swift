@@ -307,8 +307,6 @@ private struct AddSongRow: View {
     }
 
     private func detail(includingAlbum: Bool) -> String? {
-        let parts = [MusicPlayer.artist(of: song), includingAlbum ? song.parentTitle : nil]
-            .compactMap(\.self).filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        [MusicPlayer.artist(of: song), includingAlbum ? song.parentTitle : nil].dotJoined
     }
 }

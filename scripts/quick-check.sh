@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Incremental check that reuses Xcode's own DerivedData (what Xcode already built), at low CPU
-# priority. For the full from-scratch run on every platform, use scripts/test.sh.
+# Incremental check at low CPU priority: apps build in Xcode's own DerivedData (reusing what Xcode
+# already built); package tests run with SwiftPM in each package's .build. For the full
+# from-scratch run on every platform, use scripts/test.sh.
 #
 #   scripts/quick-check.sh                    lint + build MacApp, TVApp, iOSApp
 #   scripts/quick-check.sh PlaybackKit AppCore   ... and run those packages' tests on macOS
-#   APPS=MacApp scripts/quick-check.sh        build only the listed apps
+#   APPS=MacApp scripts/quick-check.sh        build only the listed apps (APPS= builds none)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -19,13 +20,14 @@ run() { local name="$1"; shift; printf '%-40s' "$name"; if "$@" >/tmp/orpheum-qu
 
 run "lint" scripts/lint-boundaries.sh
 for pkg in "$@"; do
-  run "$pkg: test (macOS)" xc test -scheme "$pkg" -destination 'platform=macOS' -parallel-testing-enabled NO
+  run "$pkg: test (macOS)" nice -n 15 swift test --package-path "Packages/$pkg" -j 4
 done
-for app in ${APPS:-MacApp TVApp iOSApp}; do
+for app in ${APPS-MacApp TVApp iOSApp}; do
   case $app in
     MacApp) dest='generic/platform=macOS' ;;
     TVApp)  dest='generic/platform=tvOS' ;;
     iOSApp) dest='generic/platform=iOS Simulator' ;;
+    *) echo "unknown app: $app" >&2; status=1; continue ;;
   esac
   run "$app: build" xc build -scheme "$app" -destination "$dest"
 done

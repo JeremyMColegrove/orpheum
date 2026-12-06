@@ -78,6 +78,8 @@ public struct MediaStream: Sendable, Equatable, Codable {
     public var language: String?
     public var languageCode: String?   // ISO 639-2, e.g. "eng"
     public var languageTag: String?    // BCP 47, e.g. "en"
+    /// The most precise language identifier there is: the BCP 47 tag, else the ISO 639-2 code.
+    public var languageID: String? { languageTag ?? languageCode }
     public var title: String?
     public var displayTitle: String?
     public var extendedDisplayTitle: String?

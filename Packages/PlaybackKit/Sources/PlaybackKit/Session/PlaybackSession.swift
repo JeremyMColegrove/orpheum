@@ -372,7 +372,7 @@ public final class PlaybackSession {
         defer { seeks.endOpening(opened: player != nil) }
         if !preferences.startQuality.isOriginal {
             // Straight onto the stream the connection carries, with the tracks the plan picked.
-            let audio = plan.audio.flatMap { audio in audioStreams.first { $0.id == audio.streamID } }
+            let audio = audioStream(for: plan)
             let subtitle = plan.subtitles.streamID.flatMap { id in part.streams.first { $0.id == id } }
             do {
                 try await openTranscoded(preferences.startQuality, at: position, audio: audio, subtitle: subtitle)
@@ -481,7 +481,7 @@ public final class PlaybackSession {
         if keepCurrent {
             // The chosen audio before it is heard (`adopt` selects it again: no change then); the
             // engine opens on the file's default track, which may be another one.
-            if let audio = plan.audio.flatMap({ audio in audioStreams.first { $0.id == audio.streamID } }) {
+            if let audio = audioStream(for: plan) {
                 selectAudioTrack(audio, on: player)
             }
             // Its picture stays under the playing one meanwhile, so the swap shows no gap.
@@ -573,10 +573,21 @@ public final class PlaybackSession {
     /// `next` takes over from `old` after a reopen: sound in this instant, picture as soon as the
     /// view puts its layer on top. `old` plays on silent until then (`retire`): stopped now, its
     /// layer would go black over the new one for a frame.
-    private func takeOver(from old: any PlayerAdapter, by next: any PlayerAdapter) {
+    private func takeOver(from old: any PlayerAdapter, by next: any PlayerAdapter, retiring transcode: PlaybackSource? = nil) {
         next.setHandoverMuted(false)
         _ = next.setCatchUpRate(1)
-        retire(old, transcode: nil)
+        retire(old, transcode: transcode)
+    }
+
+    /// The audio stream the plan chose, among this version's.
+    private func audioStream(for plan: PlaybackPlan) -> MediaStream? {
+        plan.audio.flatMap { audio in audioStreams.first { $0.id == audio.streamID } }
+    }
+
+    /// The user's subtitle style, at the size the picture is drawn.
+    private func applySubtitleAppearance(to player: any PlayerAdapter) {
+        player.setSubtitleStyle(subtitleStyle)
+        if let subtitleCanvasSize { player.setSubtitleCanvasSize(subtitleCanvasSize) }
     }
 
     /// Makes `player` the session's player and applies the plan's tracks.
@@ -591,12 +602,11 @@ public final class PlaybackSession {
         subtitle = nil
         let offered = Set(plan.subtitles.offered)
         subtitleStreams = part.streams.filter { $0.kind == .subtitle && offered.contains($0.id) }
-        let audio = plan.audio.flatMap { audio in audioStreams.first { $0.id == audio.streamID } }
+        let audio = audioStream(for: plan)
         if let audio { selectAudioTrack(audio, on: player) }
         selectedAudio = audio
         player.setSubtitleOffset(subtitleOffset)
-        player.setSubtitleStyle(subtitleStyle)
-        if let subtitleCanvasSize { player.setSubtitleCanvasSize(subtitleCanvasSize) }
+        applySubtitleAppearance(to: player)
         let subtitle = plan.subtitles.streamID.flatMap { id in subtitleStreams.first { $0.id == id } }
         do {
             try await selectSubtitleTrack(subtitle, on: player)
@@ -857,8 +867,7 @@ public final class PlaybackSession {
         subtitleStreams = part.streams.filter { $0.kind == .subtitle }
         selectedAudio = audio ?? selectedAudio
         selectedSubtitle = subtitle
-        candidate.setSubtitleStyle(subtitleStyle)
-        if let subtitleCanvasSize { candidate.setSubtitleCanvasSize(subtitleCanvasSize) }
+        applySubtitleAppearance(to: candidate)
         observe(candidate)
         if let previousTranscode { await backend.stopTranscode(previousTranscode) }
     }
@@ -867,7 +876,7 @@ public final class PlaybackSession {
         part.streams.compactMap { stream -> SidecarSubtitle? in
             guard stream.isExternal, let url = backend.subtitleURL(for: stream) else { return nil }
             return SidecarSubtitle(id: stream.id, url: url, format: stream.format ?? stream.codec ?? "",
-                                   language: stream.languageTag ?? stream.languageCode, title: stream.displayTitle)
+                                   language: stream.languageID, title: stream.displayTitle)
         }
     }
 
@@ -1018,8 +1027,8 @@ public final class PlaybackSession {
     }
 
     private func rememberChoice() {
-        onTrackChoice?(TrackChoice(audioLanguage: selectedAudio.flatMap { $0.languageTag ?? $0.languageCode },
-                                   subtitleLanguage: selectedSubtitle.flatMap { $0.languageTag ?? $0.languageCode },
+        onTrackChoice?(TrackChoice(audioLanguage: selectedAudio?.languageID,
+                                   subtitleLanguage: selectedSubtitle?.languageID,
                                    subtitlesOn: selectedSubtitle != nil, subtitleForced: selectedSubtitle?.forced ?? false,
                                    subtitleOffset: player?.subtitleOffset ?? 0,
                                    audio: selectedAudio.map(TrackHint.init), subtitle: selectedSubtitle.map(TrackHint.init)))
@@ -1057,6 +1066,11 @@ public final class PlaybackSession {
     /// as `StandbyEvents` explains for the seamless switch.
     private func holdEvents(of player: any PlayerAdapter) {
         dropHeldEvents()
+        openingEvents = (player, heldEvents(of: player))
+    }
+
+    /// Reads `player`'s events, dropping them until `isLive` is set.
+    private func heldEvents(of player: any PlayerAdapter) -> StandbyEvents {
         let events = StandbyEvents()
         let stream = player.events
         events.task = Task { [weak self, events] in
@@ -1065,7 +1079,7 @@ public final class PlaybackSession {
                 if events.isLive { await self.handle(event) } else { events.dropped += 1 }
             }
         }
-        openingEvents = (player, events)
+        return events
     }
 
     /// Stops reading a player that won't take over after all.
@@ -1248,21 +1262,12 @@ extension PlaybackSession: QualitySwitchHost {
                     if let subtitle { startSubtitleFailure = StartSubtitleFailure(stream: subtitle, error: error) }
                 }
             }
-            next.setSubtitleStyle(subtitleStyle)
-            if let subtitleCanvasSize { next.setSubtitleCanvasSize(subtitleCanvasSize) }
+            applySubtitleAppearance(to: next)
             // Loads ahead while it waits paused, so it takes over with buffer behind it
             // (`QualitySwitcher.handoverBuffer`); set to its own amount once it does.
             next.setForwardBuffer(QualitySwitcher.reactiveBuffer)
-            let events = StandbyEvents()
-            let stream = next.events
-            events.task = Task { [weak self, events] in
-                for await event in stream {
-                    guard let self, !Task.isCancelled else { return }
-                    if events.isLive { await self.handle(event) } else { events.dropped += 1 }
-                }
-            }
             return StandbyStream(quality: quality, player: next, plan: plan, transcode: transcode,
-                                 playSessionID: source.playSessionID, events: events)
+                                 playSessionID: source.playSessionID, events: heldEvents(of: next))
         } catch {
             standby?.stop()
             if let transcode { await backend.stopTranscode(transcode) }
@@ -1280,12 +1285,7 @@ extension PlaybackSession: QualitySwitchHost {
         } else if next.state == .playing {
             next.pause()
         }
-        // Sound moves over in the same instant; the picture as soon as the view puts the new layer
-        // on top. The old stream plays on, silent, until then (stopped now, its layer would go
-        // black on top of the new one for a frame).
-        next.setHandoverMuted(false)
-        _ = next.setCatchUpRate(1)
-        retire(old, transcode: swapTranscode(standby.transcode))
+        takeOver(from: old, by: next, retiring: swapTranscode(standby.transcode))
         playbackSessionID = standby.playSessionID
         player = next
         engine = next.engine

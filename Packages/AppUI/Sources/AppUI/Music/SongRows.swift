@@ -117,8 +117,7 @@ struct SongListRow: View {
 
     private var detailLine: String? {
         let album = showsAlbumInLine || (showsAlbumColumn && metrics.layout == .compact) ? song.parentTitle : nil
-        let parts = [showsArtist ? MusicPlayer.artist(of: song) : nil, album].compactMap(\.self).filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return [showsArtist ? MusicPlayer.artist(of: song) : nil, album].dotJoined
     }
 
     private func accessibilityLabel(isCurrent: Bool, isPlaying: Bool) -> String {

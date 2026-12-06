@@ -102,7 +102,7 @@ struct MusicBanner: View {
             .contentShape(Rectangle())
         }
         .help("Full Screen")
-        .accessibilityLabel(nowPlayingLabel(song))
+        .accessibilityLabel(MusicPlayer.nowPlayingLabel(song))
         .accessibilityHint("Opens Now Playing")
     }
 
@@ -133,7 +133,7 @@ struct MusicBanner: View {
                 .foregroundStyle(Palette.textSecondary)
                 .lineLimit(1)
                 .accessibilityHidden(true)
-            Button(action: stop) { glyph("stop.fill", size: 15) }
+            Button(action: { music.stop(reduceMotion: reduceMotion) }) { glyph("stop.fill", size: 15) }
                 .accessibilityLabel("Stop")
                 .help("Stop and close")
         }
@@ -144,15 +144,6 @@ struct MusicBanner: View {
             .font(.system(size: size, weight: .semibold))
             .frame(width: 36, height: 36)
             .contentShape(Rectangle())
-    }
-
-    private func stop() {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) { music.stop() }
-    }
-
-    private func nowPlayingLabel(_ song: MediaItem) -> String {
-        if let artist = MusicPlayer.artist(of: song) { return "Now Playing: \(song.title), \(artist)" }
-        return "Now Playing: \(song.title)"
     }
 }
 

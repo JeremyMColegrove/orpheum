@@ -127,7 +127,7 @@ public enum PlaybackPlanner {
         if let id = choice.audio, let chosen = streams.first(where: { $0.id == id }) { return chosen }
         // The server's own pick (the user chose it in another Plex app) stands, whatever it is.
         if let language = preferences.audioLanguage {
-            let matching = streams.filter { Language.same($0.languageTag ?? $0.languageCode, language) }
+            let matching = streams.filter { Language.same($0.languageID, language) }
             if let chosen = matching.first(where: \.selected) { return chosen }
             if let best = accessibleAudio(matching, preferences: preferences) { return best }
         }
@@ -143,8 +143,8 @@ public enum PlaybackPlanner {
         let pool = plain.isEmpty ? streams : plain
         guard let main = pool.first(where: \.isDefault) ?? pool.first else { return nil }
         if preferences.prefersAudioDescription {
-            let language = main.languageTag ?? main.languageCode
-            let described = streams.filter { $0.describesVideo && (language == nil || Language.same($0.languageTag ?? $0.languageCode, language)) }
+            let language = main.languageID
+            let described = streams.filter { $0.describesVideo && (language == nil || Language.same($0.languageID, language)) }
             if let track = described.first(where: \.isDefault) ?? described.first { return track }
         }
         return main
@@ -347,11 +347,11 @@ public enum PlaybackPlanner {
     static func automaticSubtitle(_ offered: [MediaStream], preferences: PlaybackPreferences, audio: MediaStream?) -> MediaStream? {
         func tracks(in language: String?) -> [MediaStream] {
             guard let language else { return [] }
-            return captionsOrdered(preferredFirst(offered.filter { Language.same($0.languageTag ?? $0.languageCode, language) }),
+            return captionsOrdered(preferredFirst(offered.filter { Language.same($0.languageID, language) }),
                                    prefersSDH: preferences.prefersSDH)
         }
         let wanted = tracks(in: preferences.subtitleLanguage)
-        let audioLanguage = audio.flatMap { $0.languageTag ?? $0.languageCode }
+        let audioLanguage = audio?.languageID
         let forced = wanted.first(where: \.forced) ?? tracks(in: audioLanguage).first(where: \.forced)
         switch preferences.subtitleMode {
         case .off:

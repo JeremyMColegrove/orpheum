@@ -91,7 +91,6 @@ public final class PlayerModel: Identifiable {
 
     public var isPlaying: Bool { session?.state == .playing }
     public var isBuffering: Bool { session?.state == .buffering || session?.state == .loading || phase == .loading }
-    public var hasEnded: Bool { session?.state == .ended }
     public var currentTime: TimeInterval { pendingStart ?? session?.currentTime ?? 0 }
     /// Where playing will start, from when the item is known until the session takes over (the
     /// connection check runs first): shown on the timeline, and moved by a seek meanwhile.
@@ -305,17 +304,25 @@ public final class PlayerModel: Identifiable {
     /// Switches to `quality` at the current position (Original plays the file directly again).
     public func selectQuality(_ quality: StreamQuality) {
         guard let session, quality != session.quality || session.isAutoQuality else { return }
+        change("Quality", in: session, title: "Couldn't Change Quality",
+               message: { "\(UserMessage.qualityFailureReason($0)) Playback continues as before." },
+               retry: { [weak self] in self?.selectQuality(quality) }) { try await $0.selectQuality(quality) }
+    }
+
+    /// Runs a track or quality change. A cancelled change was replaced by a newer choice, or the
+    /// player closed: not a failure. Any other failure leaves playback as it was and offers a retry.
+    private func change(_ what: String, in session: PlaybackSession, title: String,
+                        message: @escaping @MainActor (Error) -> String, retry: @escaping @MainActor () -> Void,
+                        _ work: @escaping @MainActor (PlaybackSession) async throws -> Void) {
         Task {
             do {
-                try await session.selectQuality(quality)
+                try await work(session)
             } catch is CancellationError {
-                // Replaced by a newer choice (Auto, another quality, a track change): not a failure.
             } catch {
-                guard !closed else { return }
-                Self.logger.error("Quality change failed: \(String(describing: error), privacy: .public)")
-                library.showAlert(AlertContent(title: "Couldn't Change Quality",
-                                               message: "\(UserMessage.qualityFailureReason(error)) Playback continues as before.",
-                                               retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in self?.selectQuality(quality) }
+                guard !closed, self.session === session else { return }
+                Self.logger.error("\(what, privacy: .public) change failed: \(String(describing: error), privacy: .public)")
+                library.showAlert(AlertContent(title: title, message: message(error), retryTitle: "Try Again",
+                                               code: UserMessage.code(for: error)), retry: retry)
             }
         }
     }
@@ -610,19 +617,9 @@ public final class PlayerModel: Identifiable {
 
     public func selectAudio(_ id: String) {
         guard !closed, let session, let stream = session.audioStreams.first(where: { $0.id == id }) else { return }
-        Task {
-            do {
-                try await session.selectAudio(stream)
-            } catch is CancellationError {
-                // Replaced by a newer choice, or the player closed: not a failure.
-            } catch {
-                guard !closed, self.session === session else { return }
-                Self.logger.error("Audio change failed: \(String(describing: error), privacy: .public)")
-                library.showAlert(AlertContent(title: "Audio Track Unavailable",
-                                               message: "\(UserMessage.trackFailureReason(error, track: "audio track")) Playback continues as before.",
-                                               retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in self?.selectAudio(id) }
-            }
-        }
+        change("Audio", in: session, title: "Audio Track Unavailable",
+               message: { "\(UserMessage.trackFailureReason($0, track: "audio track")) Playback continues as before." },
+               retry: { [weak self] in self?.selectAudio(id) }) { try await $0.selectAudio(stream) }
     }
 
     /// nil turns subtitles off.
@@ -632,19 +629,9 @@ public final class PlayerModel: Identifiable {
         // A track no longer offered (another engine took over meanwhile): leave things as they
         // are rather than turning subtitles off.
         if id != nil, stream == nil { return }
-        Task {
-            do {
-                try await session.selectSubtitle(stream)
-            } catch is CancellationError {
-                // Replaced by a newer choice, or the player closed: not a failure.
-            } catch {
-                guard !closed, self.session === session else { return }
-                Self.logger.error("Subtitle change failed: \(String(describing: error), privacy: .public)")
-                library.showAlert(AlertContent(title: "Subtitle Unavailable",
-                                               message: "\(UserMessage.trackFailureReason(error, track: "subtitle")) Playback continues.",
-                                               retryTitle: "Try Again", code: UserMessage.code(for: error))) { [weak self] in self?.selectSubtitle(id) }
-            }
-        }
+        change("Subtitle", in: session, title: "Subtitle Unavailable",
+               message: { "\(UserMessage.trackFailureReason($0, track: "subtitle")) Playback continues." },
+               retry: { [weak self] in self?.selectSubtitle(id) }) { try await $0.selectSubtitle(stream) }
     }
 
     /// The picture's size on screen in pixels: styled (ASS) subtitles are drawn at that size.
@@ -768,13 +755,7 @@ public final class PlayerModel: Identifiable {
     /// flashed up and then went black as the TV left Dolby Vision.
     public func close() {
         guard !closed else { return }
-        closed = true
-        loadTask?.cancel()
-        thumbnails.cancel()
-        speedTask?.cancel()
-        sleep.cancel()
-        system.stop()
-        HangMonitor.shared.stop()
+        stopWork()
         session?.pause()
         isClosing = true
         // However the steps below go (a server that stopped answering, a TV that never reports
@@ -811,6 +792,12 @@ public final class PlayerModel: Identifiable {
 
     /// Stops without telling the server (sign-out, or another title replacing this one).
     func closeWithoutReporting() {
+        stopWork()
+        session?.player?.stop()
+    }
+
+    /// Ends everything the player runs besides the session itself.
+    private func stopWork() {
         closed = true
         loadTask?.cancel()
         thumbnails.cancel()
@@ -818,7 +805,6 @@ public final class PlayerModel: Identifiable {
         sleep.cancel()
         system.stop()
         HangMonitor.shared.stop()
-        session?.player?.stop()
     }
 
     private func finishCurrent() async {

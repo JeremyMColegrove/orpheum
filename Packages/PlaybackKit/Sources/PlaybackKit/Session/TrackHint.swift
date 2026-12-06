@@ -24,7 +24,7 @@ public struct TrackHint: Codable, Sendable, Equatable {
     }
 
     public init(_ stream: MediaStream) {
-        self.init(streamID: stream.id, language: stream.languageTag ?? stream.languageCode, title: stream.title,
+        self.init(streamID: stream.id, language: stream.languageID, title: stream.title,
                   codec: stream.codec, channels: stream.channels, forced: stream.forced)
     }
 
@@ -34,7 +34,7 @@ public struct TrackHint: Codable, Sendable, Equatable {
     public func match(in streams: [MediaStream]) -> MediaStream? {
         if let streamID, let same = streams.first(where: { $0.id == streamID }) { return same }
         let candidates = streams.filter { stream in
-            let other = stream.languageTag ?? stream.languageCode
+            let other = stream.languageID
             guard let language else { return other == nil || Language.normalized(other!) == "und" }
             return Language.same(other, language)
         }

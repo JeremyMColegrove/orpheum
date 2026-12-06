@@ -7,18 +7,6 @@ public enum Theme {
     public static let posterAspectRatio: CGFloat = 2.0 / 3.0
     /// Episode stills and backdrops.
     public static let landscapeAspectRatio: CGFloat = 16.0 / 9.0
-
-    /// The 4-point spacing scale: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64.
-    public enum Spacing {
-        public static let xxSmall: CGFloat = 4
-        public static let xSmall: CGFloat = 8
-        public static let small: CGFloat = 12
-        public static let medium: CGFloat = 16
-        public static let large: CGFloat = 24
-        public static let xLarge: CGFloat = 32
-        public static let xxLarge: CGFloat = 48
-        public static let huge: CGFloat = 64
-    }
 }
 
 /// Timings, from the approved mockups. Reduce Motion swaps movement for crossfades (`Motion.focus(reduced:)`).

@@ -58,7 +58,6 @@ final class ReadAheadCache: NSObject, @unchecked Sendable {
     private var bucketStart = Date()
     private var bucketBytes = 0
     private var smoothedSpeed: Double?
-    private var totalBytes = 0
 
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "PlaybackKit.Cache")
 
@@ -211,8 +210,6 @@ final class ReadAheadCache: NSObject, @unchecked Sendable {
     /// The whole file is downloaded up to its end.
     var reachedEnd: Bool { condition.withLock { contentLength.map { windowEnd >= $0 } ?? false } }
 
-    var bytesDownloaded: Int { condition.withLock { totalBytes } }
-
     /// At the current download speed, the rest of the file arrives before playback (at the file's
     /// average rate over `duration`) catches up with the download, with a fifth of the time and
     /// `margin` seconds to spare. If both rates held, the download would then stay ahead to the
@@ -308,7 +305,6 @@ final class ReadAheadCache: NSObject, @unchecked Sendable {
     }
 
     private func record(_ bytes: Int) {
-        totalBytes += bytes
         bucketBytes += bytes
         let elapsed = Date().timeIntervalSince(bucketStart)
         if elapsed >= 1 {

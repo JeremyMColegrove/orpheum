@@ -189,25 +189,8 @@ struct VideoFormat {
 
     /// Colour keys from an `hvcC` record's VPS/SPS/PPS, parsed by VideoToolbox.
     static func streamColorExtensions(hevcConfiguration record: Data) -> [CFString: Any] {
-        let bytes = [UInt8](record)
-        guard bytes.count >= 23 else { return [:] }
-        var sets: [[UInt8]] = []
-        var position = 23
-        for _ in 0..<Int(bytes[22]) {
-            guard position + 3 <= bytes.count else { return [:] }
-            let type = bytes[position] & 0x3F
-            let count = Int(bytes[position + 1]) << 8 | Int(bytes[position + 2])
-            position += 3
-            for _ in 0..<count {
-                guard position + 2 <= bytes.count else { return [:] }
-                let length = Int(bytes[position]) << 8 | Int(bytes[position + 1])
-                position += 2
-                guard position + length <= bytes.count else { return [:] }
-                if (32...34).contains(type) { sets.append(Array(bytes[position..<(position + length)])) }
-                position += length
-            }
-        }
-        let lengthSize = Int32(bytes[21] & 0x03) + 1
+        guard let sets = HEVCParameterSets.units(inConfiguration: record)?.map(\.unit),
+              let lengthSize = HEVCParameterSets.nalLengthSize(record).map(Int32.init) else { return [:] }
         return derivedExtensions(sets) { pointers, sizes, description in
             CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: nil, parameterSetCount: sets.count, parameterSetPointers: pointers,
                                                                 parameterSetSizes: sizes, nalUnitHeaderLength: lengthSize, extensions: nil,

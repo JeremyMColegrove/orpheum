@@ -94,9 +94,6 @@ enum MainTab: Hashable, CaseIterable {
         }
     }
 
-    /// Home opens on a full-bleed hero that the top bar floats over.
-    var hasHero: Bool { self == .home }
-
     /// The mode the section belongs to (nil: both have it).
     var mode: AppMode? {
         switch self {
@@ -127,14 +124,6 @@ enum MainTab: Hashable, CaseIterable {
 }
 
 extension AppMode {
-    /// Mac toolbar: the mode in use.
-    var toolbarImage: String {
-        switch self {
-        case .watch: "tv"
-        case .listen: "music.note"
-        }
-    }
-
     /// The switch's icon, for the mode it switches to.
     var systemImage: String {
         switch self {
@@ -621,7 +610,6 @@ extension View {
 }
 
 extension PlatformActions {
-    /// How far a pushed page's own header starts below the top, to clear the back button.
     /// Where every top row starts (tab bar, back button, the player's title row).
     static var topRowInset: CGFloat {
         #if os(macOS)
@@ -633,10 +621,6 @@ extension PlatformActions {
 
     /// Height of a top row's content (the tab bar's pills and glass buttons).
     static let topRowHeight: CGFloat = 40
-
-    /// How much of a page the window toolbar covers: none, it's solid and pages start below it
-    ///.
-    static var toolbarHeight: CGFloat { 0 }
 
     /// A top row with its spacing above and below. Mac: a little room under the solid toolbar.
     static var topBarHeight: CGFloat {

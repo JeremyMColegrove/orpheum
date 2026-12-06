@@ -215,11 +215,11 @@ private struct MiniPlayerContent: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .accessibilityLabel(nowPlayingLabel(song))
+                .accessibilityLabel(MusicPlayer.nowPlayingLabel(song))
                 .accessibilityHint("Opens Now Playing")
                 .accessibilityAction(named: "Next Song") { music.next() }
                 .accessibilityAction(named: "Previous Song") { music.previous() }
-                .accessibilityAction(named: "Stop") { stop() }
+                .accessibilityAction(named: "Stop") { music.stop(reduceMotion: reduceMotion) }
 
                 Button { if !music.isLoading { music.togglePlayPause() } } label: {
                     Image(systemName: music.playPauseSymbol)
@@ -239,7 +239,7 @@ private struct MiniPlayerContent: View {
                         }
                         .accessibilityLabel("Next")
                         .disabled(!music.canSkipForward)
-                        Button(action: stop) {
+                        Button(action: { music.stop(reduceMotion: reduceMotion) }) {
                             Image(systemName: "stop.fill")
                                 .frame(width: controlSize, height: controlSize)
                                 .contentShape(Rectangle())
@@ -272,11 +272,6 @@ private struct MiniPlayerContent: View {
         2 * (spacing(compact: compact) + controlSize(compact: compact))
     }
 
-    /// Stops the music and clears what's playing; the pill goes away with it.
-    private func stop() {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) { music.stop() }
-    }
-
     #if !os(tvOS)
     /// A quick horizontal swipe changes the song: left for the next, right for the previous.
     /// (Not on Apple TV, which has no mini player and no drag gestures.)
@@ -293,11 +288,6 @@ private struct MiniPlayerContent: View {
             }
     }
     #endif
-
-    private func nowPlayingLabel(_ song: MediaItem) -> String {
-        if let artist = MusicPlayer.artist(of: song) { return "Now Playing: \(song.title), \(artist)" }
-        return "Now Playing: \(song.title)"
-    }
 }
 
 /// A hairline of how far through the song it is.
@@ -390,7 +380,7 @@ struct NowPlayingCard: View {
             .onPlayPauseCommand { music.togglePlayPause() }
             .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: song.id)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(nowPlayingLabel(song))
+            .accessibilityLabel(MusicPlayer.nowPlayingLabel(song))
             .accessibilityHint("Opens Now Playing")
             .padding(.horizontal, metrics.screenMargin)
             .task(id: blurURL) {
@@ -426,18 +416,12 @@ struct NowPlayingCard: View {
 
     /// Artist and album, as far as they're known.
     private func detailLine(_ song: MediaItem) -> String? {
-        let parts = [MusicPlayer.artist(of: song), song.parentTitle].compactMap { $0?.isEmpty == false ? $0 : nil }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        [MusicPlayer.artist(of: song), song.parentTitle].dotJoined
     }
 
     private var times: String {
         guard music.duration > 0 else { return ItemText.clock(music.currentTime) }
         return "\(ItemText.clock(music.currentTime)) / \(ItemText.clock(music.duration))"
-    }
-
-    private func nowPlayingLabel(_ song: MediaItem) -> String {
-        if let artist = MusicPlayer.artist(of: song) { return "Now Playing: \(song.title), \(artist)" }
-        return "Now Playing: \(song.title)"
     }
 }
 #endif
@@ -448,6 +432,17 @@ extension MusicPlayer {
     /// Play/pause's symbol: a spinner while a song loads (`isLoading`), not a paused-looking play.
     var playPauseSymbol: String { isLoading ? "progress.indicator" : isPlaying ? "pause.fill" : "play.fill" }
     var playPauseTitle: String { isLoading ? "Loading" : isPlaying ? "Pause" : "Play" }
+
+    /// VoiceOver's name for the mini player and banner.
+    static func nowPlayingLabel(_ song: MediaItem) -> String {
+        if let artist = artist(of: song) { return "Now Playing: \(song.title), \(artist)" }
+        return "Now Playing: \(song.title)"
+    }
+
+    /// Stops the music and clears the queue, with the mini player's exit animation.
+    func stop(reduceMotion: Bool) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) { stop() }
+    }
 }
 
 extension View {

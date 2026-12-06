@@ -112,7 +112,7 @@ public extension ItemText {
     static func tileCaption(_ item: MediaItem) -> String? {
         let remaining = remaining(item)
         if item.type == .episode {
-            return [episodeLabel(item, includeTitle: false), remaining].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+            return [episodeLabel(item, includeTitle: false), remaining].dotJoined ?? ""
         }
         return remaining ?? runtime(item.duration)
     }
