@@ -483,7 +483,7 @@ public final class PlayerModel: Identifiable {
                                           serverName: library.serverName(request.item.serverID)))
         // The session stops (sending its final progress report) and the position is saved, as
         // when the player closes; Try Again opens a new session.
-        Task { await finishCurrent() }
+        Task { [library] in await finishCurrent(library: library) }
     }
 
     // MARK: Connection speed
@@ -612,7 +612,7 @@ public final class PlayerModel: Identifiable {
     public func playNext() {
         guard let next = nextUp else { return }
         Task {
-            await finishCurrent()
+            await finishCurrent(library: library)
             guard !closed else { return }
             await runLoad(PlayRequest(item: next.id))
         }
@@ -766,16 +766,18 @@ public final class PlayerModel: Identifiable {
         // However the steps below go (a server that stopped answering, a TV that never reports
         // its mode change), the player leaves the screen: a player stuck on a black screen with
         // Back already used up was the worst way to fail.
-        Task { [weak self] in
+        Task { [weak self, weak library] in
             try? await Task.sleep(for: Self.closeWatchdog)
-            guard let self, library.nowPlaying === self else { return }
+            guard let self, let library, library.nowPlaying === self else { return }
             Self.logger.error("Closing took longer than \(Self.closeWatchdog, privacy: .public): leaving the player anyway")
             library.playerDidClose(self)
         }
-        Task {
+        // Held until the last position is saved: once told the player closed, the library may
+        // otherwise go (signing out) while that save still needs it.
+        Task { [library] in
             try? await Task.sleep(for: Self.closeFade)
             // Stopped once the picture is black: stopping blanks the video layer at once.
-            async let finished: Void = finishCurrent()
+            async let finished: Void = finishCurrent(library: library)
             #if os(tvOS)
             releasesDisplay = true
             await displaySwitch.settled(startGrace: .milliseconds(600))
@@ -812,7 +814,7 @@ public final class PlayerModel: Identifiable {
         HangMonitor.shared.stop()
     }
 
-    private func finishCurrent() async {
+    private func finishCurrent(library: LibraryModel) async {
         guard let session, let item = session.detail?.item else { return }
         // The engine's own clock: the session's copy lags by up to one event.
         let position = session.player?.currentTime ?? session.currentTime
