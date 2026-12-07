@@ -58,6 +58,7 @@ public enum DownloadText {
 
     /// What a title page's Download button says once something is under way.
     public static func summary(_ summary: DownloadSummary) -> String {
+        if summary.hasOnlyFailures { return "Download Failed" }
         if summary.isComplete { return "Downloaded" }
         if summary.isPaused { return "Paused" }
         if summary.isConverting { return "Converting \(percent(summary.conversion))" }

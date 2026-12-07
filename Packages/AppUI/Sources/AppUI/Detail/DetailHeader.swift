@@ -208,7 +208,7 @@ private struct DetailActions: View {
             Button { library.play(PlayRequest(extra: trailer)) } label: { Label("Trailer", systemImage: "film") }
                 .actionButton(.secondary)
         }
-        if library.downloads != nil, !library.downloadSummary(for: item).isEmpty {
+        if library.downloads != nil, !library.downloadSummary(for: item).isEmpty || library.downloadSummary(for: item).hasOnlyFailures {
             DownloadButton(item: item)
         }
         if hasMoreActions(target: target) {

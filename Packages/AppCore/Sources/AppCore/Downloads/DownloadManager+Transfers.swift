@@ -101,6 +101,7 @@ extension DownloadManager {
             sendPiece(id, source: source)
         } catch let error as MediaError {
             guard isCurrent() else { return }
+            Self.logger.info("A download couldn't start: \(String(describing: error), privacy: .public)")
             switch error {
             case .notFound:
                 fail(id, code: "DL-404", message: "This title is no longer on its server.")
@@ -143,6 +144,7 @@ extension DownloadManager {
                 return nil
             }
             conversion = started
+            Self.logger.info("The server is converting a download")
             update(id) { record in
                 record.conversionID = started
                 record.status = .converting(progress: 0)
@@ -172,7 +174,8 @@ extension DownloadManager {
                 return conversion
             case let .failed(reason):
                 Self.logger.info("A conversion failed: \(reason ?? "no reason given", privacy: .public)")
-                fail(id, code: "DL-CONVERT", message: "The server couldn't convert this title.")
+                let detail = reason.map { " (\($0))" } ?? ""
+                fail(id, code: "DL-CONVERT", message: "The server couldn't convert this title\(detail).")
                 return nil
             }
         }

@@ -105,8 +105,29 @@ import Testing
         manager.download([alien], quality: Self.hd)
         #expect(await eventually { server.state.withLock { $0.conversionRequests.count } == 1 })
         server.setConversion("c1", .failed("No codec"))
-        #expect(await eventually { status(manager, alien) == .failed(DownloadFailure(code: "DL-CONVERT", message: "The server couldn't convert this title.")) })
+        #expect(await eventually { status(manager, alien) == .failed(DownloadFailure(code: "DL-CONVERT", message: "The server couldn't convert this title (No codec).")) })
         #expect(await eventually { server.state.withLock { $0.removedConversions } == ["c1"] })
+    }
+
+    @Test func aFailedDownloadShowsOnItsTitleUntilTriedAgain() async throws {
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1")], backends: [server])
+        let manager = try manager(FakeTransport(file: file))
+        library.attachDownloads(manager)
+        await manager.start()
+        await library.download(alien, quality: Self.hd)
+        #expect(await eventually { server.state.withLock { $0.conversionRequests.count } == 1 })
+        server.setConversion("c1", .failed("Could not construct decision request"))
+        #expect(await eventually { library.downloadSummary(for: alien).hasOnlyFailures })
+        let summary = library.downloadSummary(for: alien)
+        #expect(summary.isEmpty)
+        #expect(summary.failure?.code == "DL-CONVERT")
+        #expect(summary.failure?.message.contains("Could not construct decision request") == true)
+        #expect(DownloadText.summary(summary) == "Download Failed")
+
+        // A new download of the title replaces the failure.
+        await library.download(alien, quality: .original)
+        #expect(!library.downloadSummary(for: alien).hasOnlyFailures)
+        #expect(library.downloadSummary(for: alien).total == 1)
     }
 
     @Test func aConversionTheServerLostIsAskedForAgain() async throws {

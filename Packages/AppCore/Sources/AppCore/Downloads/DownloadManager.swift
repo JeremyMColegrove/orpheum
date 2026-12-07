@@ -151,6 +151,7 @@ public final class DownloadManager {
             return DownloadRecord(detail: MediaItemDetail(item: item), partID: nil, quality: quality,
                                   bytesExpected: quality.isOriginal ? part?.size : nil, createdAt: date)
         }
+        Self.logger.info("Asked to download \(new.count) of \(items.count) titles at \(quality.bitrate.map { "\($0) kbps" } ?? "original", privacy: .public)")
         guard !new.isEmpty else { return }
         records += new
         persist(new)

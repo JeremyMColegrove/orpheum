@@ -50,4 +50,36 @@ struct PlexDownloadQueueIntegrationTests {
         removed = true
         await #expect(throws: MediaError.notFound) { try await api.conversionState(id) }
     }
+
+    /// `PLEX_TEST_TRANSCODE=1`; `PLEX_TEST_ITEM` picks the title (default: a movie above 6 Mbps). Starts a video
+    /// conversion, follows it for a while, then deletes it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLEX_TEST_TRANSCODE"] == "1"))
+    func convertsAVideo() async throws {
+        let api = try await PlexServerIntegrationTests().backend()
+        let item: ItemID
+        if let key = ProcessInfo.processInfo.environment["PLEX_TEST_ITEM"] {
+            item = ItemID(serverID: api.serverID, key: key)
+        } else {
+            let movies = try #require(try await api.libraries().first { $0.type == .movie }, "no movie library")
+            var first: MediaItem?
+            for try await page in api.pages(in: movies, type: .movie, filters: []) {
+                first = page.first { ($0.media.first?.bitrate ?? 0) > 6000 }
+                if first != nil { break }
+            }
+            item = try #require(first, "no movie above 6 Mbps").id
+        }
+        let id = try await api.startConversion(ConversionRequest(item: item, quality: .video(StreamQuality(maxBitrate: 4000, maxHeight: 720))))
+        defer { Task { await api.removeConversion(id) } }
+        var states: [ConversionState] = []
+        for _ in 0..<8 {
+            let state = try await api.conversionState(id)
+            states.append(state)
+            if case .failed = state { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        print("VIDEO CONVERSION STATES: \(states)")
+        #expect(states.allSatisfy { if case .failed = $0 { false } else { true } })
+        #expect(states.contains { if case let .converting(progress) = $0 { progress > 0 } else { $0 == .ready } })
+        await api.removeConversion(id)
+    }
 }

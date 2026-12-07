@@ -142,9 +142,21 @@ extension LibraryModel {
     public func downloadSummary(for item: MediaItem) -> DownloadSummary {
         guard let downloads else { return DownloadSummary() }
         var summary = DownloadSummary()
-        for record in downloads.records where record.status != .removed && !record.status.isFailed {
+        // The latest download of each title decides; a failure counts only while it is the latest,
+        // so the page says it failed instead of looking as if nothing happened.
+        var latest: [ItemID: DownloadRecord] = [:]
+        for record in downloads.records where record.status != .removed {
             let leaf = record.item
             guard leaf.id == item.id || leaf.parentID == item.id || leaf.grandparentID == item.id else { continue }
+            if record.status.isFailed, let live = latest[leaf.id], !live.status.isFailed { continue }
+            latest[leaf.id] = record
+        }
+        for record in downloads.records where latest[record.itemID]?.id == record.id {
+            if case let .failed(failure) = record.status {
+                summary.failedIDs.append(record.id)
+                summary.failure = failure
+                continue
+            }
             summary.total += 1
             summary.ids.append(record.id)
             switch record.status {
@@ -196,8 +208,14 @@ public struct DownloadSummary: Sendable, Equatable {
     public var fraction = 0.0
     /// The downloads, for pausing or resuming them together.
     public var ids: [String] = []
+    /// Downloads that failed and weren't started again, for trying them again.
+    public var failedIDs: [String] = []
+    /// Why the last of them failed.
+    public var failure: DownloadFailure?
 
     public var isEmpty: Bool { total == 0 }
+    /// Nothing under way or kept, but a download failed.
+    public var hasOnlyFailures: Bool { total == 0 && !failedIDs.isEmpty }
     public var isComplete: Bool { total > 0 && completed == total }
     public var isPaused: Bool { paused > 0 && inProgress == 0 }
     /// Everything under way is still being converted: the first of the two stages.

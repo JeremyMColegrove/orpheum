@@ -25,7 +25,7 @@ struct DownloadButton: View {
     var body: some View {
         if library.downloads != nil, Self.isDownloadable(item) {
             let summary = library.downloadSummary(for: item)
-            if summary.isEmpty {
+            if summary.isEmpty, !summary.hasOnlyFailures {
                 Button {
                     if Self.isVideo(item) { asksQuality = true } else { Task { await library.download(item) } }
                 } label: {
@@ -57,6 +57,7 @@ struct DownloadButton: View {
         if summary.isComplete { return "arrow.down.circle.fill" }
         if summary.isPaused { return "pause.circle" }
         if summary.isConverting { return "arrow.triangle.2.circlepath" }
+        if summary.hasOnlyFailures { return "exclamationmark.circle" }
         return "arrow.down.circle.dotted"
     }
 }
@@ -72,18 +73,26 @@ struct DownloadActions: View {
 
     var body: some View {
         if let downloads = library.downloads {
-            if summary.inProgress > 0 {
-                Button { summary.ids.forEach(downloads.pause) } label: { Label("Pause", systemImage: "pause") }
-            }
-            if summary.paused > 0 {
-                Button { summary.ids.forEach(downloads.resume) } label: { Label("Resume", systemImage: "arrow.down") }
-            }
-            if isContainer {
-                // Adds only what isn't downloaded yet (new episodes, songs left out).
-                DownloadStartItems(item: item, title: DownloadButton.isVideo(item) ? "Download All Episodes" : "Download All Songs")
-            }
-            Button(role: .destructive) { Task { await library.removeDownloads(of: item) } } label: {
-                Label(summary.isComplete ? "Remove Download" : "Cancel Download", systemImage: "trash")
+            if summary.hasOnlyFailures {
+                if let failure = summary.failure {
+                    Text("\(failure.message) (\(failure.code))")
+                }
+                Button { summary.failedIDs.forEach(downloads.resume) } label: { Label("Try Again", systemImage: "arrow.clockwise") }
+                Button { summary.failedIDs.forEach(downloads.remove) } label: { Label("Dismiss", systemImage: "xmark") }
+            } else {
+                if summary.inProgress > 0 {
+                    Button { summary.ids.forEach(downloads.pause) } label: { Label("Pause", systemImage: "pause") }
+                }
+                if summary.paused > 0 {
+                    Button { summary.ids.forEach(downloads.resume) } label: { Label("Resume", systemImage: "arrow.down") }
+                }
+                if isContainer {
+                    // Adds only what isn't downloaded yet (new episodes, songs left out).
+                    DownloadStartItems(item: item, title: DownloadButton.isVideo(item) ? "Download All Episodes" : "Download All Songs")
+                }
+                Button(role: .destructive) { Task { await library.removeDownloads(of: item) } } label: {
+                    Label(summary.isComplete ? "Remove Download" : "Cancel Download", systemImage: "trash")
+                }
             }
         }
     }
