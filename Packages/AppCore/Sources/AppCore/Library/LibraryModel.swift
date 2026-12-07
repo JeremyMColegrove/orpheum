@@ -110,6 +110,10 @@ public final class LibraryModel {
     private var mediaServers: [String: MediaServer] = [:]
     private var backends: [String: any MediaServerBackend] = [:]
     private var connecting: [String: Task<any MediaServerBackend, Error>] = [:]
+    /// How long the network must stay put before servers are checked again: one change arrives
+    /// as several path updates (Wi-Fi going, cellular coming, a VPN reconnecting).
+    var networkSettleDelay: Duration = .seconds(1)
+    private var networkCheck: Task<Void, Never>?
     /// Called when the account's sign-in is rejected (the app signs out).
     var onUnauthorized: @MainActor () -> Void = {}
     private var started = false
@@ -172,6 +176,7 @@ public final class LibraryModel {
         await homeLoaded
         await playlistsLoaded
         publishTopShelf()
+        network.onChange = { [weak self] reachable in self?.networkChanged(reachable: reachable) }
         await refreshServers()
         sync.startPeriodic { [weak self] in self?.connectedBackends ?? [] }
     }
@@ -275,9 +280,49 @@ public final class LibraryModel {
         if mediaServers.isEmpty { Task { await refreshServers() } }
     }
 
-    /// The app came back to the foreground.
+    /// The app came back to the foreground: servers that couldn't be reached are tried again
+    /// (one may have woken, or the network changed while the app was away).
     public func appBecameActive() {
         sync.syncStale(connectedBackends)
+        recheckServers(includingConnected: false)
+    }
+
+    /// The device's network changed. With none left every server is unavailable at once (only
+    /// downloads play); otherwise, once it settles, every server is checked again: one may answer
+    /// at another address (home Wi-Fi to cellular), stop answering, or come back.
+    func networkChanged(reachable: Bool) {
+        networkCheck?.cancel()
+        guard reachable else {
+            Self.logger.info("No network: servers are unavailable until it's back")
+            for server in servers {
+                backends[server.id] = nil
+                setStatus(.unavailable(Self.noNetworkMessage), for: server.id)
+            }
+            return
+        }
+        let delay = networkSettleDelay
+        networkCheck = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, started else { return }
+            Self.logger.info("Network changed: checking servers again")
+            recheckServers(includingConnected: true)
+        }
+    }
+
+    static let noNetworkMessage = "This device isn't connected to a network."
+
+    /// Connects again to servers that are unavailable and, with `includingConnected`, those that
+    /// are connected. A connected one stays in use, and shown online, until the new answer comes.
+    private func recheckServers(includingConnected: Bool) {
+        guard started else { return }
+        if mediaServers.isEmpty || serverListing != .listed {
+            Task { await refreshServers() }
+            return
+        }
+        for server in mediaServers.values where connecting[server.id] == nil {
+            guard includingConnected || backends[server.id] == nil else { continue }
+            _ = connect(server, quietly: true)
+        }
     }
 
     /// The app is no longer showing: a playing video pauses (and reports where it stopped).
@@ -429,9 +474,11 @@ public final class LibraryModel {
         }
     }
 
-    private func connect(_ server: MediaServer) -> Task<any MediaServerBackend, Error> {
+    /// - Parameter quietly: a check again: the server keeps its status (no dimming lifted and put
+    ///   back, no "Connecting…") until the answer.
+    private func connect(_ server: MediaServer, quietly: Bool = false) -> Task<any MediaServerBackend, Error> {
         if let task = connecting[server.id] { return task }
-        setStatus(.connecting, for: server.id)
+        if !quietly { setStatus(.connecting, for: server.id) }
         let provider = provider, session = session
         let task = Task { try await provider.connect(to: server, session: session) }
         connecting[server.id] = task
@@ -449,6 +496,7 @@ public final class LibraryModel {
                 connecting[server.id] = nil
                 if error is CancellationError { return }
                 Self.logger.info("Couldn't connect to a server: \(String(describing: error), privacy: .public)")
+                backends[server.id] = nil
                 problems[server.id] = Self.problem(for: error)
                 setStatus(.unavailable(UserMessage.alert(for: error, serverName: server.name).message), for: server.id)
             }

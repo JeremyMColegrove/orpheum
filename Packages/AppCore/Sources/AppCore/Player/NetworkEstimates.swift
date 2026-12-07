@@ -28,7 +28,8 @@ final class NetworkEstimates {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let signature = Self.signature(of: path)
-            Task { @MainActor in self?.pathChanged(to: signature) }
+            let reachable = path.status == .satisfied
+            Task { @MainActor in self?.pathChanged(to: signature, reachable: reachable) }
         }
         monitor.start(queue: DispatchQueue(label: "app.orpheum.network-path"))
         self.monitor = monitor
@@ -49,12 +50,17 @@ final class NetworkEstimates {
         entries[server] = Entry(bitsPerSecond: value, measuredAt: now())
     }
 
+    /// Told when the device moves to another network, or loses or regains one (not on the first
+    /// reading): whether any network is left.
+    var onChange: (@MainActor (_ reachable: Bool) -> Void)?
+
     /// Another network: every estimate is about the old one.
-    func pathChanged(to signature: String) {
+    func pathChanged(to signature: String, reachable: Bool = true) {
         defer { lastPath = signature }
         guard let lastPath, lastPath != signature else { return }
         Self.logger.info("Network changed; forgetting connection speeds")
         entries = [:]
+        onChange?(reachable)
     }
 
     nonisolated static func signature(of path: NWPath) -> String {

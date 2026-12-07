@@ -274,6 +274,12 @@ Details in docs/playback-architecture.md.
   (`Theme.unavailableOpacity`) and turned off in episode lists, Continue Watching and song lists;
   browse posters are dimmed but still open their page. Starting music leaves those songs out of the
   queue, starting at the first that can play when the one chosen can't.
+- **Network changes check every server again:** with no network left, every server is
+  unavailable at once (only downloads play). Any other change (Wi-Fi to cellular, a VPN, the
+  network back) waits a second to settle, then connects to every server again: one answering at
+  another address carries on there, one no longer answering becomes unavailable, one back comes
+  online. A connected server stays in use, and shown online, until its answer, so nothing dims and
+  lights up again. Coming back to the app retries the servers that were unavailable.
 - **Downloads belong to the signed-in user:** signing out or switching household user deletes
   them (the next library waits for that), like the library cache.
 
