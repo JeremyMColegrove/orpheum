@@ -152,12 +152,18 @@ private struct LogoImage: View {
                     .shadow(color: .black.opacity(0.35), radius: 12)
             }
         }
-        .task(id: url) {
+        // A failed load tries again when a server connects (`ImageSources`).
+        .task(id: LogoAttempt(url: url, generation: ImageSources.shared.generation)) {
             image = ImagePipeline.shared.cachedImage(for: url, maxPixelSize: TitleLogo.pixelSize(metrics))
             if image == nil { image = await ImagePipeline.shared.image(for: url, maxPixelSize: TitleLogo.pixelSize(metrics)) }
             loaded = image != nil
         }
     }
+}
+
+private struct LogoAttempt: Equatable {
+    let url: URL
+    let generation: Int
 }
 
 /// "2014 · 2 h 49 min · PG-13", from parts.

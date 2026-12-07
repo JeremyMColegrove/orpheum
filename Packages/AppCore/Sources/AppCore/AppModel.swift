@@ -119,6 +119,10 @@ public final class AppModel {
         let library = LibraryModel(session: session, provider: provider, store: store, settings: settings, playback: playback)
         if let downloads = makeDownloads(library) { library.attachDownloads(downloads) }
         library.onUnauthorized = { [weak self] in self?.signOut() }
+        ImagePipeline.shared.setResolver(forScheme: ArtworkAddress.scheme) { [weak library] url in
+            guard let address = ArtworkAddress(url) else { return nil }
+            return await library?.imageSource(for: address)
+        }
         self.library = library
         Task { await library.start() }
     }
@@ -247,6 +251,8 @@ public final class AppModel {
     public func signOut() {
         session = nil
         closeLibrary()
+        // Another account may sign in on this device next.
+        Task { await ImagePipeline.shared.removeAll() }
         signIn?.cancel()
         signIn = nil
         if let developerSessionDirectory { DeveloperSession.remove(from: developerSessionDirectory) }

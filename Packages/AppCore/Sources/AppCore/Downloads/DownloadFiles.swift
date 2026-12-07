@@ -1,10 +1,13 @@
+import CryptoKit
 import Foundation
 
 /// The downloads folder: partial files while downloading, finished files beside them. An actor so
 /// that copying pieces (up to `DownloadManager.Policy.pieceSize`) never runs on the main thread.
 ///
 /// Layout: `<folder>/<id>.<ext>` finished, `<folder>/Partial/<id>` in progress,
-/// `<folder>/Staging/` pieces handed over by the transport, `<folder>/downloads.sqlite` the list.
+/// `<folder>/Staging/` pieces handed over by the transport, `<folder>/Artwork/` the pictures the
+/// downloaded titles show offline (one file per image, shared by every title that shows it),
+/// `<folder>/downloads.sqlite` the list.
 actor DownloadFiles {
     let folder: URL
     private let fileManager = FileManager.default
@@ -23,6 +26,35 @@ actor DownloadFiles {
     nonisolated var stagingFolder: URL { folder.appendingPathComponent("Staging", isDirectory: true) }
     nonisolated func partialURL(_ id: String) -> URL { partialFolder.appendingPathComponent(id) }
     nonisolated func fileURL(_ name: String) -> URL { folder.appendingPathComponent(name) }
+
+    nonisolated var artworkFolder: URL { folder.appendingPathComponent("Artwork", isDirectory: true) }
+
+    /// The file for a server's image: named by a hash, as image references are paths on the server.
+    nonisolated func artworkURL(serverID: String, image: String) -> URL {
+        artworkFolder.appendingPathComponent(Self.artworkName(serverID: serverID, image: image))
+    }
+
+    nonisolated static func artworkName(serverID: String, image: String) -> String {
+        SHA256.hash(data: Data("\(serverID)\n\(image)".utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Saves an image, kept out of device backups (it can be downloaded again).
+    func saveArtwork(_ data: Data, to url: URL) throws {
+        try fileManager.createDirectory(at: artworkFolder, withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        var destination = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try destination.setResourceValues(values)
+    }
+
+    /// Deletes the images no download shows any more (`keeping` holds the names still needed).
+    func removeArtwork(keeping names: Set<String>) {
+        for url in (try? fileManager.contentsOfDirectory(at: artworkFolder, includingPropertiesForKeys: nil)) ?? []
+        where !names.contains(url.lastPathComponent) {
+            try? fileManager.removeItem(at: url)
+        }
+    }
 
     /// Bytes in the download's partial file (0 when there is none).
     func partialSize(_ id: String) -> Int64 {

@@ -108,6 +108,22 @@ Dependency direction is enforced by the manifests; the rest by `scripts/lint-bou
 - **Caps for tvOS's small UserDefaults:** remembered choices keep 400 items and 200 series, least
   recently played dropped first.
 
+## Artwork
+
+- **Views hold stable addresses, not fetch URLs.** `LibraryModel.imageURL` returns
+  `orpheum-image:/?server=…&image=…&w=…&h=…` (`ArtworkAddress`). A server's fetch URL holds the
+  connection's address and the token, both of which change (local vs remote vs relay, a new
+  token, another household user), so it is never a cache key and never stored.
+- **`ImagePipeline` caches by address:** decoded images in memory, the server's bytes on disk
+  (`Caches/Images`, 512 MB, least recently used dropped first; files named by a hash of the
+  address). Only on a miss does it ask the resolver for a source: the download's kept copy, else
+  the connected (or connecting) server. It never starts a connection. A cached picture therefore
+  shows offline and before the server connects.
+- **Failed images retry when a server connects** (`ImageSources.changed()`); images showing
+  don't reload.
+- **Not in the library database:** the cache there is rebuilt at will, and image bytes would bloat
+  the file sync and search use. Signing out empties the image cache.
+
 ## Search and filters
 
 - **FTS5 trigram over titles only** (movies, shows, artists, albums, tracks); a show's page lists
@@ -274,6 +290,11 @@ Details in docs/playback-architecture.md.
   (`Theme.unavailableOpacity`) and turned off in episode lists, Continue Watching and song lists;
   browse posters are dimmed but still open their page. Starting music leaves those songs out of the
   queue, starting at the first that can play when the one chosen can't.
+- **Artwork is kept with the download** (`Downloads/Artwork/`, one file per image shared by
+  every title showing it): poster/still/cover, show poster or album cover, backdrop and logo, at
+  one generous size each. The image cache in Caches can drop them; these go only when no download
+  in progress or finished shows them. Fetched when the download starts and again when it
+  finishes if missing; a picture that can't be fetched never fails the download.
 - **Network changes check every server again:** with no network left, every server is
   unavailable at once (only downloads play). Any other change (Wi-Fi to cellular, a VPN, the
   network back) waits a second to settle, then connects to every server again: one answering at

@@ -31,7 +31,8 @@ public struct RemoteImage<Placeholder: View>: View {
                 placeholder
             }
         }
-        .task(id: url) {
+        // A failed load tries again when a server connects (`ImageSources`).
+        .task(id: Attempt(url: url, generation: ImageSources.shared.generation)) {
             guard let url else {
                 image = nil
                 loadedURL = nil
@@ -47,11 +48,17 @@ public struct RemoteImage<Placeholder: View>: View {
             // mosaic before a song went in) stays until the new one is ready, then fades into it.
             let loaded = await ImagePipeline.shared.image(for: url, maxPixelSize: maxPixelSize)
             guard !Task.isCancelled else { return }
+            guard let loaded else { return }
             withAnimation(Motion.imageFade) {
-                image = loaded ?? image
+                image = loaded
                 loadedURL = url
             }
         }
+    }
+
+    private struct Attempt: Equatable {
+        let url: URL?
+        let generation: Int
     }
 
     /// A memory-cached image shows in the very first frame, without a placeholder flash; otherwise

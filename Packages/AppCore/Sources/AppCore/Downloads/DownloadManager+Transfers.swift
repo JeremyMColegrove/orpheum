@@ -76,6 +76,7 @@ extension DownloadManager {
             guard let part = record.part else {
                 return fail(id, code: "DL-NOFILE", message: "This title has no file to download.")
             }
+            keepArtwork(of: record, from: backend)
             let source = try await backend.downloadSource(for: part)
             guard isCurrent() else { return }
             if let expected = record.bytesExpected, let free = await files.freeSpace(),
@@ -186,6 +187,9 @@ extension DownloadManager {
                 record.completedAt = now()
             }
             Self.logger.info("A download finished (\(record.bytesWritten) bytes)")
+            if let finished = self[id] {
+                Task { if let backend = try? await backend(finished.itemID.serverID) { keepArtwork(of: finished, from: backend) } }
+            }
         } catch {
             guard generation[id, default: 0] == token else { return }
             failed(id, .local(full: false))

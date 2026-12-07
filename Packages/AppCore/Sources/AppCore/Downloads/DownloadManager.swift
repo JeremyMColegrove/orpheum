@@ -46,6 +46,8 @@ public final class DownloadManager {
     let allowsCellular: @MainActor () -> Bool
     let policy: Policy
     let now: () -> Date
+    /// Fetches an image to keep with a download; nil when it can't.
+    let fetchArtwork: @Sendable (URL) async -> Data?
 
     /// Downloads with a request out (or being prepared).
     var inFlight: Set<String> = []
@@ -60,12 +62,15 @@ public final class DownloadManager {
     @ObservationIgnored var wake: Task<Void, Never>?
     @ObservationIgnored var listening: Task<Void, Never>?
     @ObservationIgnored var saving: Task<Void, Never>?
+    /// Artwork files being fetched, so titles sharing a picture (an album's songs) fetch it once.
+    @ObservationIgnored var fetchingArtwork: Set<String> = []
     private var started = false
 
     static let logger = Logger(subsystem: AppLog.subsystem, category: "AppCore.Downloads")
 
     init(store: DownloadStore, files: DownloadFiles, transport: any DownloadTransport, network: any NetworkConditions,
          policy: Policy = Policy(), now: @escaping () -> Date = Date.init,
+         fetchArtwork: @escaping @Sendable (URL) async -> Data? = DownloadManager.fetchArtwork,
          allowsCellular: @escaping @MainActor () -> Bool,
          backend: @escaping @MainActor (String) async throws -> any MediaServerBackend) {
         self.store = store
@@ -74,6 +79,7 @@ public final class DownloadManager {
         self.network = network
         self.policy = policy
         self.now = now
+        self.fetchArtwork = fetchArtwork
         self.allowsCellular = allowsCellular
         self.backend = backend
     }
@@ -177,6 +183,7 @@ public final class DownloadManager {
             record.fileName = nil
             record.bytesWritten = 0
         }
+        removeUnusedArtwork()
         pump()
     }
 
@@ -301,6 +308,7 @@ public final class DownloadManager {
         for task in running where !inFlight.contains(task.downloadID) { transport.cancel(downloadID: task.downloadID) }
         persist(recovered)
         await files.removeUnknownFiles(keeping: Set(records.filter { $0.status.isActive || $0.status == .completed }.map(\.id)))
+        removeUnusedArtwork()
         isLoaded = true
         onFinishedChange?()
         network.onChange = { [weak self] state in self?.networkChanged(state) }

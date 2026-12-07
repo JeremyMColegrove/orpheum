@@ -265,10 +265,25 @@ public final class LibraryModel {
         servers.first { $0.id == serverID }?.name
     }
 
-    /// A resized image from the item's server; nil until that server is connected.
+    /// A resized image from the item's server, as a stable address (`ArtworkAddress`) that
+    /// `ImagePipeline` resolves with `imageSource(for:)`.
     public func imageURL(_ image: ImageRef?, serverID: String, width: Int, height: Int) -> URL? {
-        guard let image, let backend = backends[serverID] else { return nil }
-        return backend.imageURL(for: image, width: width, height: height)
+        guard let image else { return nil }
+        return ArtworkAddress(serverID: serverID, image: image, width: width, height: height).url
+    }
+
+    /// Where to fetch an image the caches don't hold: the copy kept with a download, else its
+    /// server once connected. Never starts a connection (a grid of posters would start one
+    /// each); images that fail meanwhile load again when the server connects (`ImageSources`).
+    func imageSource(for address: ArtworkAddress) async -> URL? {
+        if let file = downloads?.artworkFile(for: address.image, serverID: address.serverID) { return file }
+        let backend: (any MediaServerBackend)?
+        if let connected = backends[address.serverID] {
+            backend = connected
+        } else {
+            backend = try? await connecting[address.serverID]?.value
+        }
+        return backend?.imageURL(for: address.image, width: address.width, height: address.height)
     }
 
     /// "Sync Now": re-lists every connected server, and retries the ones that are unavailable.
@@ -490,6 +505,7 @@ public final class LibraryModel {
                 backends[server.id] = backend
                 problems[server.id] = nil
                 setStatus(.online(backend.connectionKind), for: server.id)
+                ImageSources.shared.changed()
                 sync.sync(backend)
             } catch {
                 guard connecting[server.id] == task else { return }
