@@ -20,6 +20,10 @@ final class FakeLibraryServer: MediaServerBackend, @unchecked Sendable {
         var watched: [(ItemID, Bool)] = []
         var progress: [PlaybackProgress] = []
         var transcodes: [TranscodeRequest] = []
+        /// Conversions asked for, and where each is (the test moves them on); a missing one is gone.
+        var conversionRequests: [ConversionRequest] = []
+        var conversions: [String: ConversionState] = [:]
+        var removedConversions: [String] = []
         /// Listings wait for `release()` while set.
         var hold = false
     }
@@ -252,4 +256,44 @@ final class FakeMusicOutput: MusicOutput {
 @MainActor
 final class PlayerBox: @unchecked Sendable {
     var all: [FakePlayer] = []
+}
+
+extension FakeLibraryServer {
+    func startConversion(_ request: ConversionRequest) async throws -> String {
+        state.withLock { state in
+            state.conversionRequests.append(request)
+            let id = "c\(state.conversionRequests.count)"
+            state.conversions[id] = .converting(progress: 0)
+            return id
+        }
+    }
+    func conversionState(_ id: String) async throws -> ConversionState {
+        guard let found = state.withLock({ $0.conversions[id] }) else { throw MediaError.notFound }
+        return found
+    }
+    func convertedMedia(_ id: String) async throws -> MediaVersion {
+        var version = MediaVersion(id: "converted-\(id)")
+        version.container = "mp4"
+        version.videoCodec = "h264"
+        version.audioCodec = "aac"
+        version.bitrate = 3500
+        var part = MediaPart(id: "server-part", key: "/converted/\(id)")
+        part.container = "mp4"
+        part.streams = [{ var s = MediaStream(id: "cv", kind: .video); s.codec = "h264"; return s }()]
+        version.parts = [part]
+        return version
+    }
+    func convertedSource(_ id: String) async throws -> PlaybackSource {
+        PlaybackSource(url: URL(string: "https://\(serverID).test/converted/\(id)")!, headers: ["X-Token": "t"])
+    }
+    func removeConversion(_ id: String) async {
+        state.withLock { state in
+            state.removedConversions.append(id)
+            state.conversions[id] = nil
+        }
+    }
+    /// Moves a conversion on.
+    func setConversion(_ id: String, _ state: ConversionState) {
+        self.state.withLock { $0.conversions[id] = state }
+    }
 }

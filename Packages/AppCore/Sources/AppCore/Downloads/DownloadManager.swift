@@ -27,6 +27,8 @@ public final class DownloadManager {
         var maxRetryDelay: TimeInterval = 300
         /// Failed attempts in a row before a download stops for good.
         var maxAttempts = 10
+        /// How often a conversion's progress is read (seconds).
+        var conversionPollInterval: TimeInterval = 2
 
         public init() {}
     }
@@ -147,7 +149,7 @@ public final class DownloadManager {
         let new = wanted.map { item in
             let part = item.media.first?.parts.first
             return DownloadRecord(detail: MediaItemDetail(item: item), partID: nil, quality: quality,
-                                  bytesExpected: part?.size, createdAt: date)
+                                  bytesExpected: quality.isOriginal ? part?.size : nil, createdAt: date)
         }
         guard !new.isEmpty else { return }
         records += new
@@ -176,6 +178,7 @@ public final class DownloadManager {
     public func remove(_ id: String) {
         guard let record = self[id], record.status != .removed else { return }
         stopTransfer(id)
+        dropConversion(id)
         let files = files, fileName = record.fileName
         Task { await files.delete(id, fileName: fileName) }
         update(id) { record in
@@ -212,6 +215,12 @@ public final class DownloadManager {
         wake?.cancel()
         for id in inFlight { transport.cancel(downloadID: id) }
         inFlight = []
+        // The server would keep their files otherwise (best effort: it may already be out of reach).
+        for record in records {
+            guard let conversion = record.conversionID else { continue }
+            let serverID = record.itemID.serverID
+            Task { if let backend = try? await backend(serverID) { await backend.removeConversion(conversion) } }
+        }
         for record in records { generation[record.id, default: 0] += 1 }
         records = []
         receivedBytes = [:]

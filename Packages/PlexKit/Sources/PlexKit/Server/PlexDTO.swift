@@ -108,7 +108,7 @@ struct ChapterDTO: Decodable {
 }
 
 struct StreamDTO: Decodable {
-    let id: Int
+    let id: PlexID
     let streamType: Int
     let codec: String?
     let index: Int?
@@ -160,7 +160,7 @@ struct StreamDTO: Decodable {
 
 struct PartDTO: Decodable {
     /// Absent on some extras (Plex's online trailers): the key stands in.
-    let id: Int?
+    let id: PlexID?
     let key: String
     let duration: Int?
     let size: Int64?
@@ -174,7 +174,7 @@ struct PartDTO: Decodable {
 
 struct MediaDTO: Decodable {
     /// Absent on some extras (Plex's online trailers): the position stands in.
-    let id: Int?
+    let id: PlexID?
     let duration: Int?
     let bitrate: Int?
     let width: Int?

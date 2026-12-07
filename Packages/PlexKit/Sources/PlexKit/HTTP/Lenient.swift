@@ -19,6 +19,21 @@ struct LenientBool: Decodable, Equatable {
     }
 }
 
+/// An ID Plex sends as a number in library listings but as a string in a download queue item's
+/// decision (`"id": "6773"`, verified).
+struct PlexID: Decodable, Equatable {
+    let value: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Int.self) {
+            value = String(number)
+        } else {
+            value = try container.decode(String.self)
+        }
+    }
+}
+
 extension Array {
     func compactValues<T>() -> [T] where Element == Failable<T> {
         compactMap(\.value)

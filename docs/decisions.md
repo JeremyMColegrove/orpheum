@@ -253,15 +253,25 @@ Details in docs/playback-architecture.md.
   question per download.
 - **Video: asked per download, not a setting.** Each title's choices differ, so Download opens
   the system's dialog (`confirmationDialog`) listing Original and the lower steps for that file
-  (`StreamQuality.choices(forFileBitrate:)`), each with its estimated size. A show or season
-  asks once for all its episodes; an episode already at or below the chosen bitrate downloads
-  as the original.
+  (`StreamQuality.choices(forFileBitrate:)`), each with its estimated size (the original's from
+  its file, a lower step's from bitrate × length). Context menus offer the same list as a submenu.
+  A show or season asks once for all its episodes, with sizes per hour; an episode already at or
+  below the chosen bitrate downloads as the original (`DownloadQuality.effective`), decided once
+  its details are read.
+- **A conversion is one more stage of the same download:** asked for when the download starts,
+  read every 2 s while the server works, and kept in the list by its ID, so a pause or relaunch
+  carries on with the same conversion. It counts towards the two-videos/four-songs limit, which
+  keeps the server's load bounded. The server's copy is deleted once ours is complete, or when
+  the download is removed or fails. A conversion the server no longer has (gone mid-way, or its
+  file expired before ours was complete) is asked for again from the start, counting as a
+  failed attempt so it can't go round forever.
 - **A converted download shows two stages:** "Converting 43%" (the queue item's
   `TranscodeSession.progress`), then "Downloading 61%" (bytes kept over the file's length).
 - **Resume from the bytes kept** (`Range: bytes=N-`): converted files have no `ETag`, so system
   resume data alone isn't enough.
 - **The saved copy describes the downloaded file**, from the queue item's decision, so the
-  planner plans for what is on disk.
+  planner plans for what is on disk. Its part keeps the original part's ID, which is how the
+  local file is found when it plays. A converted file is `.mp4` (`.m4a` for music).
 - **Its own list, not the cache:** `DownloadStore` (LibraryStore) is a separate database in
   Application Support beside the files. The library cache is rebuilt whenever it's damaged or
   from a newer version; the list says which files are ours, so it never is.
@@ -271,7 +281,8 @@ Details in docs/playback-architecture.md.
 - **Sorting failures:** no network, or only cellular with cellular off: wait, and carry on when it
   changes. Server errors: retry after 2 s doubling to 5 min, failing after 10 in a row. A server
   that can't be reached is waited for without limit. 404 (`DL-404`), 403 (`DL-403`), no file
-  (`DL-NOFILE`), an online extra (`DL-UNSUPPORTED`), a full or failing disk (waits for space /
+  (`DL-NOFILE`), an online extra (`DL-UNSUPPORTED`), a conversion the server couldn't
+  make (`DL-CONVERT`), a full or failing disk (waits for space /
   `DL-DISK`) and a vanished file (`DL-MISSING`) are shown in the history with their code.
 - **Two videos and four songs at once**, oldest first. A show, season, album or artist expands to
   its episodes or songs, each its own download.

@@ -69,15 +69,38 @@ extension LibraryModel {
     }
 
     /// Downloads `item`: a playable title itself, or every episode of a show or season, every song
-    /// of an album or artist.
-    public func download(_ item: MediaItem, quality: DownloadQuality = .original) async {
+    /// of an album or artist. Music follows the Space Saver setting; video takes the quality
+    /// chosen for it (nil: the original).
+    public func download(_ item: MediaItem, quality: DownloadQuality? = nil) async {
         guard let downloads else { return }
+        let quality = quality ?? (Self.isMusic(item) ? settings.musicDownloads.downloadQuality : .original)
         do {
             downloads.download(try await downloadableItems(in: item), quality: quality)
         } catch {
             showAlert(UserMessage.alert(for: error, serverName: serverName(item.id.serverID))) { [weak self] in
                 Task { await self?.download(item, quality: quality) }
             }
+        }
+    }
+
+    static func isMusic(_ item: MediaItem) -> Bool {
+        [.track, .album, .artist].contains(item.type)
+    }
+
+    /// The qualities a video can be downloaded at, with their likely sizes: the original, then the
+    /// steps below its bitrate. A show or season (no single file) offers every step, sized per hour.
+    public func downloadChoices(for item: MediaItem) -> [DownloadChoice] {
+        let media = item.media.first
+        let isSingle = item.type == .movie || item.type == .episode
+        let duration = isSingle ? (item.duration ?? media?.duration ?? 0) : 3600
+        return StreamQuality.choices(forFileBitrate: isSingle ? media?.bitrate : nil).map { step in
+            let quality: DownloadQuality = step.isOriginal ? .original : .video(step)
+            var size = quality.estimatedSize(duration: duration)
+            if step.isOriginal, isSingle {
+                let parts = media?.parts.compactMap(\.size) ?? []
+                size = parts.isEmpty ? media?.bitrate.map { Int64(Double($0) * 125 * duration) } : parts.reduce(0, +)
+            }
+            return DownloadChoice(quality: quality, estimatedSize: size, perHour: !isSingle)
         }
     }
 
@@ -131,13 +154,31 @@ extension LibraryModel {
             case .paused:
                 summary.paused += 1
                 summary.fraction += record.fractionDownloaded ?? 0
+            case let .converting(progress):
+                summary.inProgress += 1
+                summary.converting += 1
+                summary.conversion += progress
             default:
                 summary.inProgress += 1
                 summary.fraction += Double(downloads.bytesKept(record)) / Double(max(1, record.bytesExpected ?? .max))
             }
         }
         if summary.total > 0 { summary.fraction /= Double(summary.total) }
+        if summary.converting > 0 { summary.conversion /= Double(summary.converting) }
         return summary
+    }
+}
+
+/// One way to download a video, for the quality dialog.
+public struct DownloadChoice: Sendable, Equatable, Identifiable {
+    public let quality: DownloadQuality
+    /// Bytes, when they can be told; for a show or season, per hour.
+    public let estimatedSize: Int64?
+    public let perHour: Bool
+
+    public var id: String {
+        if case let .video(step) = quality { return step.id }
+        return "original"
     }
 }
 
@@ -147,6 +188,10 @@ public struct DownloadSummary: Sendable, Equatable {
     public var completed = 0
     public var inProgress = 0
     public var paused = 0
+    /// Being converted by the server, before they download.
+    public var converting = 0
+    /// 0…1 over the conversions.
+    public var conversion = 0.0
     /// 0…1 over all of them.
     public var fraction = 0.0
     /// The downloads, for pausing or resuming them together.
@@ -155,4 +200,6 @@ public struct DownloadSummary: Sendable, Equatable {
     public var isEmpty: Bool { total == 0 }
     public var isComplete: Bool { total > 0 && completed == total }
     public var isPaused: Bool { paused > 0 && inProgress == 0 }
+    /// Everything under way is still being converted: the first of the two stages.
+    public var isConverting: Bool { converting > 0 && converting == inProgress }
 }

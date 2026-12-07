@@ -248,7 +248,14 @@ The server converts the whole file first; the finished file is then a plain down
   (`Metadata[0].Media[0]`: container, codecs, bitrate, width/height, `Part.Stream[]` with
   `decision`) plus `allowSync`. It matched ffprobe on all three files: use it as the saved
   copy's `MediaVersion` rather than the original's.
-- **`DELETE /downloadQueue/{q}/items/{id}`** → 204. Mid-conversion it stops the conversion
+- **The decision's IDs are strings** (`"id": "6773"` on `Media`, `Part` and `Stream`), unlike the
+  library's numbers, and its `Part` has **no `key`**. ALAC → AAC 256 (43 s song): `Media` reported
+  `container: mp4`, `audioCodec: aac`, `bitrate: 243`; the stream `decision: transcode`.
+  `DecisionResult` is on every item, also a successful one ("Direct play not available;
+  Conversion OK.", 1001): only `status` says whether it failed. A short song read `available`
+  at the first look, without a `processing` phase seen.
+- **`DELETE /downloadQueue/{q}/items/{id}`** → 204; the item then answers 404, as does an ID that
+  never existed. Mid-conversion it stops the conversion
   (`/transcode/sessions` empties); afterwards the file is gone (`media` → 404).
 - **`POST /downloadQueue/{q}/items/{id}/restart`** → 204; the item goes back to `processing`.
 - **Quality:** `maxVideoBitrate=4000&videoResolution=1280x720` gave 1280×720 at 3.5 Mbps.

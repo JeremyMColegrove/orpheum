@@ -86,6 +86,13 @@ public final class AppSettings {
         mode = store.value(AppMode.self, forKey: Keys.mode) ?? .watch
         shareDiagnostics = store.value(Bool.self, forKey: Keys.shareDiagnostics) ?? true
         downloadsOverCellular = store.value(Bool.self, forKey: Keys.downloadsOverCellular) ?? false
+        musicDownloads = store.value(MusicDownloadQuality.self, forKey: Keys.musicDownloads) ?? .original
+    }
+
+    /// How songs are kept: as they are, or lossless ones converted to save space. Applies to
+    /// downloads asked for from now on.
+    public var musicDownloads: MusicDownloadQuality {
+        didSet { store.setValue(musicDownloads, forKey: Keys.musicDownloads) }
     }
 
     /// Downloads may use cellular data (and personal hotspots, Low Data Mode); otherwise they wait
@@ -227,6 +234,7 @@ public final class AppSettings {
         static let controlsHideDelay = "playback.controlsHideDelay"
         static let shareDiagnostics = "privacy.shareDiagnostics"
         static let downloadsOverCellular = "downloads.overCellular"
+        static let musicDownloads = "downloads.music"
         static func series(_ id: ItemID) -> String { "playback.series.\(id)" }
         static func offset(_ id: ItemID) -> String { "playback.subtitleOffset.\(id)" }
         static func item(_ id: ItemID) -> String { "playback.item.\(id)" }
@@ -244,6 +252,14 @@ struct KnownServer: Codable, Equatable, Sendable {
 
 /// The app's two halves, each with its own sections: movies and shows, or music. Only one is open
 /// at a time; switching closes what's playing.
+public enum MusicDownloadQuality: String, Codable, Sendable, CaseIterable {
+    case original
+    /// Lossless songs become AAC 256 kbps (`DownloadQuality.spaceSaver`).
+    case spaceSaver
+
+    public var downloadQuality: DownloadQuality { self == .original ? .original : .spaceSaver }
+}
+
 public enum AppMode: String, Codable, Sendable, CaseIterable {
     case watch, listen
 

@@ -61,6 +61,18 @@ public protocol MediaServerBackend: Sendable {
     /// `headers`, never the URL, because the request is handed to the system's download service.
     /// Throws `MediaError.unsupported` when the backend can't.
     func downloadSource(for part: MediaPart) async throws -> PlaybackSource
+    /// Asks the server to convert a title into a file to keep; returns the conversion's ID.
+    /// Throws `MediaError.unsupported` when the backend can't.
+    func startConversion(_ request: ConversionRequest) async throws -> String
+    /// Where a conversion is. Throws `MediaError.notFound` when the server no longer has it.
+    func conversionState(_ id: String) async throws -> ConversionState
+    /// What the finished conversion holds (container, codecs, streams), so the planner plans for
+    /// the file kept rather than the original.
+    func convertedMedia(_ id: String) async throws -> MediaVersion
+    /// Where to fetch the finished conversion; any credential is in `headers`, as for `downloadSource`.
+    func convertedSource(_ id: String) async throws -> PlaybackSource
+    /// Stops a conversion, or deletes its file from the server (best effort).
+    func removeConversion(_ id: String) async
     func reportProgress(_ progress: PlaybackProgress) async throws
     func markWatched(_ id: ItemID, watched: Bool) async throws
     /// The scrubber pictures for `part`, when `part.hasPreviewThumbnails`; nil when there are none.
@@ -118,6 +130,11 @@ public extension MediaServerBackend {
     func previewThumbnails(for part: MediaPart) async throws -> PreviewThumbnails? { nil }
     func transcodedSource(_ request: TranscodeRequest) async throws -> PlaybackSource { throw MediaError.unsupported }
     func downloadSource(for part: MediaPart) async throws -> PlaybackSource { throw MediaError.unsupported }
+    func startConversion(_ request: ConversionRequest) async throws -> String { throw MediaError.unsupported }
+    func conversionState(_ id: String) async throws -> ConversionState { throw MediaError.unsupported }
+    func convertedMedia(_ id: String) async throws -> MediaVersion { throw MediaError.unsupported }
+    func convertedSource(_ id: String) async throws -> PlaybackSource { throw MediaError.unsupported }
+    func removeConversion(_ id: String) async {}
     func convertsVideo() async -> Bool? { nil }
     func stopTranscode(_ source: PlaybackSource) async {}
     var playlists: (any PlaylistBackend)? { nil }
