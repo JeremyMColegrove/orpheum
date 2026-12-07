@@ -7,7 +7,7 @@ import os
 
 /// The signed-in account's servers and the library cache, for the UI.
 ///
-/// Every server the account can use is connected at once (multi-server decision, M1); browsing reads
+/// Every server the account can use is connected at once (multi-server decision); browsing reads
 /// the merged cache, which shows immediately (even offline) while servers connect and sync in the
 /// background (`SyncCoordinator`). Screens re-read the cache when `revision` changes.
 @MainActor
@@ -64,10 +64,15 @@ public final class LibraryModel {
     public private(set) var revision = 0
     /// The title being played, if any; the app shows the player over everything while it is set.
     public private(set) var nowPlaying: PlayerModel?
-    /// Music (M9): its queue and player, alongside browsing; paused while a video plays.
+    /// Music: its queue and player, alongside browsing; paused while a video plays.
     public private(set) var music: MusicPlayer!
     /// Every server's playlists and their edits.
     public private(set) var playlists: PlaylistsModel!
+    /// Titles kept on this device; nil where downloads aren't offered (Apple TV) or couldn't be set up.
+    public internal(set) var downloads: DownloadManager?
+    /// The downloaded titles, with every show, season, album and artist holding one (badges, the
+    /// Downloaded filter, what plays without a server).
+    public internal(set) var downloadedIDs: Set<ItemID> = []
     /// An error for the UI to show as an alert.
     public var alert: AlertContent?
     /// What the alert's retry button does, for the alert it was shown with (`showAlert`).
@@ -105,11 +110,15 @@ public final class LibraryModel {
     private var mediaServers: [String: MediaServer] = [:]
     private var backends: [String: any MediaServerBackend] = [:]
     private var connecting: [String: Task<any MediaServerBackend, Error>] = [:]
+    /// How long the network must stay put before servers are checked again: one change arrives
+    /// as several path updates (Wi-Fi going, cellular coming, a VPN reconnecting).
+    var networkSettleDelay: Duration = .seconds(1)
+    private var networkCheck: Task<Void, Never>?
     /// Called when the account's sign-in is rejected (the app signs out).
     var onUnauthorized: @MainActor () -> Void = {}
     private var started = false
     /// Browse grids by scope, so a tab shows its last contents (and sort/filter) at once on return.
-    @ObservationIgnored private var browseModels: [String: BrowseModel] = [:]
+    @ObservationIgnored var browseModels: [String: BrowseModel] = [:]
     /// Full details (versions with their streams) fetched lately, by title pages and plays: a play
     /// asks the TV for the video's mode from these at once, before its own request returns.
     @ObservationIgnored private var recentDetails: [ItemID: MediaItemDetail] = [:]
@@ -158,6 +167,8 @@ public final class LibraryModel {
         started = true
         let warmUp = playback.warmUp
         Task.detached(priority: .utility) { await warmUp() }
+        // First, so downloaded titles play at once, with or without a network.
+        await downloads?.start()
         servers = settings.knownServers.map { Server(id: $0.id, name: $0.name, owned: $0.owned, status: .connecting) }
         async let homeLoaded: Void = reloadHome(for: mode)
         async let playlistsLoaded: Void = playlists.reload()
@@ -165,6 +176,7 @@ public final class LibraryModel {
         await homeLoaded
         await playlistsLoaded
         publishTopShelf()
+        network.onChange = { [weak self] reachable in self?.networkChanged(reachable: reachable) }
         await refreshServers()
         sync.startPeriodic { [weak self] in self?.connectedBackends ?? [] }
     }
@@ -253,10 +265,25 @@ public final class LibraryModel {
         servers.first { $0.id == serverID }?.name
     }
 
-    /// A resized image from the item's server; nil until that server is connected.
+    /// A resized image from the item's server, as a stable address (`ArtworkAddress`) that
+    /// `ImagePipeline` resolves with `imageSource(for:)`.
     public func imageURL(_ image: ImageRef?, serverID: String, width: Int, height: Int) -> URL? {
-        guard let image, let backend = backends[serverID] else { return nil }
-        return backend.imageURL(for: image, width: width, height: height)
+        guard let image else { return nil }
+        return ArtworkAddress(serverID: serverID, image: image, width: width, height: height).url
+    }
+
+    /// Where to fetch an image the caches don't hold: the copy kept with a download, else its
+    /// server once connected. Never starts a connection (a grid of posters would start one
+    /// each); images that fail meanwhile load again when the server connects (`ImageSources`).
+    func imageSource(for address: ArtworkAddress) async -> URL? {
+        if let file = downloads?.artworkFile(for: address.image, serverID: address.serverID) { return file }
+        let backend: (any MediaServerBackend)?
+        if let connected = backends[address.serverID] {
+            backend = connected
+        } else {
+            backend = try? await connecting[address.serverID]?.value
+        }
+        return backend?.imageURL(for: address.image, width: address.width, height: address.height)
     }
 
     /// "Sync Now": re-lists every connected server, and retries the ones that are unavailable.
@@ -268,9 +295,49 @@ public final class LibraryModel {
         if mediaServers.isEmpty { Task { await refreshServers() } }
     }
 
-    /// The app came back to the foreground.
+    /// The app came back to the foreground: servers that couldn't be reached are tried again
+    /// (one may have woken, or the network changed while the app was away).
     public func appBecameActive() {
         sync.syncStale(connectedBackends)
+        recheckServers(includingConnected: false)
+    }
+
+    /// The device's network changed. With none left every server is unavailable at once (only
+    /// downloads play); otherwise, once it settles, every server is checked again: one may answer
+    /// at another address (home Wi-Fi to cellular), stop answering, or come back.
+    func networkChanged(reachable: Bool) {
+        networkCheck?.cancel()
+        guard reachable else {
+            Self.logger.info("No network: servers are unavailable until it's back")
+            for server in servers {
+                backends[server.id] = nil
+                setStatus(.unavailable(Self.noNetworkMessage), for: server.id)
+            }
+            return
+        }
+        let delay = networkSettleDelay
+        networkCheck = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, started else { return }
+            Self.logger.info("Network changed: checking servers again")
+            recheckServers(includingConnected: true)
+        }
+    }
+
+    static let noNetworkMessage = "This device isn't connected to a network."
+
+    /// Connects again to servers that are unavailable and, with `includingConnected`, those that
+    /// are connected. A connected one stays in use, and shown online, until the new answer comes.
+    private func recheckServers(includingConnected: Bool) {
+        guard started else { return }
+        if mediaServers.isEmpty || serverListing != .listed {
+            Task { await refreshServers() }
+            return
+        }
+        for server in mediaServers.values where connecting[server.id] == nil {
+            guard includingConnected || backends[server.id] == nil else { continue }
+            _ = connect(server, quietly: true)
+        }
     }
 
     /// The app is no longer showing: a playing video pauses (and reports where it stopped).
@@ -353,6 +420,7 @@ public final class LibraryModel {
                             needsSearchText: Bool = false) -> BrowseModel {
         if let model = browseModels[key] { return model }
         let model = BrowseModel(scope: scope(), store: store, perTypeLimit: perTypeLimit, needsSearchText: needsSearchText)
+        model.downloadedItems = downloadedIDs
         browseModels[key] = model
         return model
     }
@@ -421,9 +489,11 @@ public final class LibraryModel {
         }
     }
 
-    private func connect(_ server: MediaServer) -> Task<any MediaServerBackend, Error> {
+    /// - Parameter quietly: a check again: the server keeps its status (no dimming lifted and put
+    ///   back, no "Connecting…") until the answer.
+    private func connect(_ server: MediaServer, quietly: Bool = false) -> Task<any MediaServerBackend, Error> {
         if let task = connecting[server.id] { return task }
-        setStatus(.connecting, for: server.id)
+        if !quietly { setStatus(.connecting, for: server.id) }
         let provider = provider, session = session
         let task = Task { try await provider.connect(to: server, session: session) }
         connecting[server.id] = task
@@ -435,12 +505,14 @@ public final class LibraryModel {
                 backends[server.id] = backend
                 problems[server.id] = nil
                 setStatus(.online(backend.connectionKind), for: server.id)
+                ImageSources.shared.changed()
                 sync.sync(backend)
             } catch {
                 guard connecting[server.id] == task else { return }
                 connecting[server.id] = nil
                 if error is CancellationError { return }
                 Self.logger.info("Couldn't connect to a server: \(String(describing: error), privacy: .public)")
+                backends[server.id] = nil
                 problems[server.id] = Self.problem(for: error)
                 setStatus(.unavailable(UserMessage.alert(for: error, serverName: server.name).message), for: server.id)
             }

@@ -3,7 +3,7 @@ import MediaCore
 import Observation
 import PlaybackKit
 
-/// Where settings live. Local for now (`UserDefaultsSettingsStore`); CloudKit sync comes in M10
+/// Where settings live. Local for now (`UserDefaultsSettingsStore`); CloudKit sync comes later
 /// behind the same protocol. Never holds secrets: tokens stay in the Keychain.
 public protocol SettingsStore: AnyObject, Sendable {
     func data(forKey key: String) -> Data?
@@ -85,9 +85,16 @@ public final class AppSettings {
             .flatMap { Self.controlsHideDelays.contains($0) ? $0 : nil } ?? Self.defaultControlsHideDelay
         mode = store.value(AppMode.self, forKey: Keys.mode) ?? .watch
         shareDiagnostics = store.value(Bool.self, forKey: Keys.shareDiagnostics) ?? true
+        downloadsOverCellular = store.value(Bool.self, forKey: Keys.downloadsOverCellular) ?? false
     }
 
-    /// Send the developer a report when something goes wrong (on by default; owner, 2026-12-05):
+    /// Downloads may use cellular data (and personal hotspots, Low Data Mode); otherwise they wait
+    /// for Wi-Fi or a wired network.
+    public var downloadsOverCellular: Bool {
+        didSet { store.setValue(downloadsOverCellular, forKey: Keys.downloadsOverCellular) }
+    }
+
+    /// Send the developer a report when something goes wrong (on by default):
     /// the error and the app's recent log, scrubbed, through Apple's iCloud (`DiagnosticsUploader`,
     /// PRIVACY.md). Nothing is sent while everything works.
     public var shareDiagnostics: Bool {
@@ -219,6 +226,7 @@ public final class AppSettings {
         static let offerLowerQuality = "playback.offerLowerQuality"
         static let controlsHideDelay = "playback.controlsHideDelay"
         static let shareDiagnostics = "privacy.shareDiagnostics"
+        static let downloadsOverCellular = "downloads.overCellular"
         static func series(_ id: ItemID) -> String { "playback.series.\(id)" }
         static func offset(_ id: ItemID) -> String { "playback.subtitleOffset.\(id)" }
         static func item(_ id: ItemID) -> String { "playback.item.\(id)" }
@@ -235,7 +243,7 @@ struct KnownServer: Codable, Equatable, Sendable {
 }
 
 /// The app's two halves, each with its own sections: movies and shows, or music. Only one is open
-/// at a time; switching closes what's playing (owner, 2026-11-30).
+/// at a time; switching closes what's playing.
 public enum AppMode: String, Codable, Sendable, CaseIterable {
     case watch, listen
 

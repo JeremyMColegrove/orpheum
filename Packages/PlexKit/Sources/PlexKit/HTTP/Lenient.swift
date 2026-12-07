@@ -9,6 +9,16 @@ struct Failable<T: Decodable>: Decodable {
     }
 }
 
+/// A flag Plex sends as `true`/`false` or as `1`/`0`. Nil when it's neither.
+struct LenientBool: Decodable, Equatable {
+    let value: Bool?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        value = (try? container.decode(Bool.self)) ?? (try? container.decode(Int.self)).map { $0 != 0 }
+    }
+}
+
 extension Array {
     func compactValues<T>() -> [T] where Element == Failable<T> {
         compactMap(\.value)

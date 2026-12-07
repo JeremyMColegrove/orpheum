@@ -23,7 +23,7 @@ import Testing
         #expect(ExternalID(plexGuid: "imdb://") == nil)
     }
 
-    /// Listings carry `Guid[]` with includeGuids=1 (verified on the owner's server).
+    /// Listings carry `Guid[]` with includeGuids=1 (verified on the test server).
     @Test func listingWithGuidsHasCatalogueIDs() throws {
         let json = #"{"MediaContainer":{"Metadata":[{"ratingKey":"3688","type":"movie","guid":"plex://movie/5d77","Guid":[{"id":"imdb://tt1877830"},{"id":"tmdb://414906"}],"thumb":"/library/metadata/3688/thumb/1","viewOffset":61500,"parentRatingKey":"9"}]}}"#
         let response = try JSONDecoder().decode(ContainerResponse<MetadataContainer>.self, from: Data(json.utf8))

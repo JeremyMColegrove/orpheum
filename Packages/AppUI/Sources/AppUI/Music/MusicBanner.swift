@@ -31,7 +31,7 @@ struct MusicBottomPlayer: View {
 /// What's playing, as a full-width bar along the bottom: the seekable progress along its top edge,
 /// then the cover and song (choosing them opens Now Playing; the cover shows the
 /// full screen symbol while the pointer is over the bar), previous / play-pause / next in the middle, and the times and Stop on the
-/// right (owner, 2026-12-02).
+/// right.
 /// It doesn't shrink while scrolling.
 struct MusicBanner: View {
     let music: MusicPlayer
@@ -102,7 +102,7 @@ struct MusicBanner: View {
             .contentShape(Rectangle())
         }
         .help("Full Screen")
-        .accessibilityLabel(nowPlayingLabel(song))
+        .accessibilityLabel(MusicPlayer.nowPlayingLabel(song))
         .accessibilityHint("Opens Now Playing")
     }
 
@@ -133,7 +133,7 @@ struct MusicBanner: View {
                 .foregroundStyle(Palette.textSecondary)
                 .lineLimit(1)
                 .accessibilityHidden(true)
-            Button(action: stop) { glyph("stop.fill", size: 15) }
+            Button(action: { music.stop(reduceMotion: reduceMotion) }) { glyph("stop.fill", size: 15) }
                 .accessibilityLabel("Stop")
                 .help("Stop and close")
         }
@@ -144,15 +144,6 @@ struct MusicBanner: View {
             .font(.system(size: size, weight: .semibold))
             .frame(width: 36, height: 36)
             .contentShape(Rectangle())
-    }
-
-    private func stop() {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) { music.stop() }
-    }
-
-    private func nowPlayingLabel(_ song: MediaItem) -> String {
-        if let artist = MusicPlayer.artist(of: song) { return "Now Playing: \(song.title), \(artist)" }
-        return "Now Playing: \(song.title)"
     }
 }
 
@@ -176,31 +167,13 @@ private struct BannerTimeline: View {
             .frame(height: thick ? 5 : 3)
             .frame(maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        dragging = min(1, max(0, drag.location.x / max(proxy.size.width, 1))) * duration
-                    }
-                    .onEnded { _ in
-                        if let target = dragging { music.seek(to: target) }
-                        dragging = nil
-                    }
-            )
+            .dragToSeek(music, width: proxy.size.width, dragging: $dragging)
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.15), value: thick)
         }
         // Taller than the bar: an easy target, without covering the row below much.
         .frame(height: 10)
-        .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue(ItemText.spokenDuration(time))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: music.seek(to: min(duration, music.currentTime + 10))
-            case .decrement: music.seek(to: max(0, music.currentTime - 10))
-            @unknown default: break
-            }
-        }
+        .seekAccessibility(music, time: time)
     }
 }
 #endif

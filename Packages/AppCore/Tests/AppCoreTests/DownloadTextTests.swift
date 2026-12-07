@@ -1,0 +1,47 @@
+import Foundation
+import LibraryStore
+import MediaCore
+import Testing
+@testable import AppCore
+
+@Suite struct DownloadTextTests {
+    func record(_ item: MediaItem, _ status: DownloadStatus, expected: Int64? = 2_000_000_000) -> DownloadRecord {
+        DownloadRecord(detail: MediaItemDetail(item: item), status: status, bytesWritten: 500_000_000, bytesExpected: expected,
+                       createdAt: Date(timeIntervalSince1970: 0))
+    }
+
+    let movie = MediaItem(id: ItemID(serverID: "s", key: "1"), type: .movie, title: "Alien")
+
+    @Test func titlesSayWhatTheTitleIs() {
+        var episode = MediaItem(id: ItemID(serverID: "s", key: "2"), type: .episode, title: "Pilot")
+        episode.grandparentTitle = "Lost"
+        episode.parentIndex = 1
+        episode.index = 2
+        #expect(DownloadText.title(record(episode, .queued)).hasPrefix("Lost · "))
+        #expect(DownloadText.title(record(episode, .queued)).hasSuffix("Pilot"))
+        var song = MediaItem(id: ItemID(serverID: "s", key: "3"), type: .track, title: "Song")
+        song.grandparentTitle = "Artist"
+        #expect(DownloadText.title(record(song, .queued)) == "Song · Artist")
+        #expect(DownloadText.title(record(movie, .queued)) == "Alien")
+    }
+
+    @Test func progressReadsAsPercentAndSizes() {
+        let text = DownloadText.status(record(movie, .downloading), bytesKept: 1_000_000_000)
+        #expect(text.hasPrefix("Downloading 50% · "))
+        #expect(DownloadText.status(record(movie, .downloading, expected: nil), bytesKept: 1_000_000_000).hasPrefix("Downloading · "))
+        #expect(DownloadText.status(record(movie, .converting(progress: 0.437)), bytesKept: 0) == "Converting on server 43%")
+        #expect(DownloadText.status(record(movie, .paused), bytesKept: 0) == "Paused at 25%")
+    }
+
+    @Test func waitingSaysWhatItWaitsFor() {
+        #expect(DownloadText.status(record(movie, .waiting(.wifi)), bytesKept: 0) == "Waiting for Wi-Fi")
+        #expect(DownloadText.status(record(movie, .waiting(.network)), bytesKept: 0) == "Waiting for a network connection")
+        #expect(DownloadText.status(record(movie, .failed(DownloadFailure(code: "DL-404", message: "Gone."))), bytesKept: 0) == "Gone.")
+    }
+
+    @Test func percentStaysInRange() {
+        #expect(DownloadText.percent(1.7) == "100%")
+        #expect(DownloadText.percent(-1) == "0%")
+        #expect(DownloadText.percent(0.999) == "99%")
+    }
+}

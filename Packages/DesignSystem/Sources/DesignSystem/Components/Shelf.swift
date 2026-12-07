@@ -33,7 +33,7 @@ public struct Shelf<Data: RandomAccessCollection, ID: Hashable, Card: View>: Vie
                 }
                 .padding(.horizontal, metrics.screenMargin)
                 // Room for the focused card's lift and ring.
-                .padding(.vertical, metrics.layout == .tv ? 24 : 8)
+                .padding(.vertical, metrics.isTV ? 24 : 8)
             }
             .scrollClipDisabled()
             .focusGroup()

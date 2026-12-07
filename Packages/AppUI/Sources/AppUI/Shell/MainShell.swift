@@ -4,158 +4,6 @@ import LibraryStore
 import MediaCore
 import SwiftUI
 
-/// Pages pushed on a tab's navigation stack.
-enum Route: Hashable {
-    case item(ItemID)
-    case person(String)
-    case settings
-    /// A settings category's page (Apple TV, iPhone, narrow Mac windows).
-    case settingsCategory(SettingsCategory)
-    /// Apple TV: the list of values for one setting.
-    case settingsChoice(SettingsChoice)
-    /// Settings > About: the app's licence, its terms of use, the acknowledgements and each component's licence.
-    case legal(LegalPage)
-    /// A playlist's page.
-    case playlist(PlaylistID)
-    /// Listen's Library: one of its sections (Artists, Albums, Songs).
-    case musicSection(MusicSection)
-    /// Settings > About > Diagnostics: recent problems and Share Diagnostics.
-    case diagnostics
-}
-
-/// Listen's Library tab: a menu of these, each opening its own page (owner, 2026-12-02: one tab
-/// for the three on every device, so Listen fits the iPhone's five tabs without a More tab).
-enum MusicSection: Hashable, CaseIterable, Identifiable {
-    case artists, albums, songs
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .artists: "Artists"
-        case .albums: "Albums"
-        case .songs: "Songs"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .artists: "music.mic"
-        case .albums: "square.stack"
-        case .songs: "music.note"
-        }
-    }
-
-    /// What the section's page lists.
-    var itemType: ItemType {
-        switch self {
-        case .artists: .artist
-        case .albums: .album
-        case .songs: .track
-        }
-    }
-}
-
-/// The app's sections. Watch: Home, Movies, TV Shows. Listen: Home, Playlists, Library. A
-/// section shows only when a library of its kind exists. Search is the tab view's search tab on
-/// every device.
-enum MainTab: Hashable, CaseIterable {
-    /// The user, Watch / Listen, Settings: a gear with no title, left of Home and so one step away
-    /// (owner, 2026-12-01: right of Search isn't possible, the system always puts its search tab
-    /// last).
-    case profile
-    case home, playlists, movies, shows, library, search
-    /// iPhone: the tab bar's Watch / Listen switch. Never selected: choosing it switches.
-    case switchMode
-
-    var title: String {
-        switch self {
-        case .profile: "Settings"
-        case .home: "Home"
-        case .playlists: "Playlists"
-        case .movies: "Movies"
-        case .shows: "TV Shows"
-        case .library: "Library"
-        case .search: "Search"
-        case .switchMode: "Switch"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .profile: "gearshape"
-        case .home: "house.fill"
-        case .playlists: "music.note.list"
-        case .movies: "film"
-        case .shows: "tv"
-        case .library: "square.stack.fill"
-        case .search: "magnifyingglass"
-        case .switchMode: "arrow.left.arrow.right"
-        }
-    }
-
-    /// Home opens on a full-bleed hero that the top bar floats over.
-    var hasHero: Bool { self == .home }
-
-    /// The mode the section belongs to (nil: both have it).
-    var mode: AppMode? {
-        switch self {
-        case .movies, .shows: .watch
-        case .playlists, .library: .listen
-        case .profile, .home, .search, .switchMode: nil
-        }
-    }
-
-    /// The kind of library behind the section.
-    var libraryType: ItemType? {
-        switch self {
-        case .movies: .movie
-        case .shows: .show
-        case .playlists, .library: .artist
-        case .profile, .home, .search, .switchMode: nil
-        }
-    }
-
-    /// What the section's grid lists.
-    var itemType: ItemType? {
-        switch self {
-        case .movies: .movie
-        case .shows: .show
-        case .profile, .home, .playlists, .library, .search, .switchMode: nil
-        }
-    }
-}
-
-extension AppMode {
-    /// Mac toolbar: the mode in use.
-    var toolbarImage: String {
-        switch self {
-        case .watch: "tv"
-        case .listen: "music.note"
-        }
-    }
-
-    /// The switch's icon, for the mode it switches to.
-    var systemImage: String {
-        switch self {
-        case .watch: "play.tv"
-        case .listen: "headphones"
-        }
-    }
-
-    /// How long the logo covers a switch: the launch logo's time, a moment under Reduce Motion.
-    /// Public: the Mac app's View → Watch / Listen uses it too.
-    public static func switchDuration(reduceMotion: Bool) -> Duration {
-        reduceMotion ? .milliseconds(500) : Motion.logoDuration
-    }
-}
-
-/// Starts a switch between Watch and Listen (the logo covers it; see `LibraryModel.switchMode`).
-@MainActor
-func switchMode(_ library: LibraryModel, to target: AppMode? = nil, reduceMotion: Bool) {
-    Task { await library.switchMode(to: target, minimumDuration: AppMode.switchDuration(reduceMotion: reduceMotion)) }
-}
-
 /// Signed in: the system's tab view on every device, each tab with its own page stack.
 struct MainShell: View {
     let library: LibraryModel
@@ -181,7 +29,7 @@ struct MainShell: View {
         _search = State(initialValue: SearchQuery(mode: library.mode))
     }
 
-    /// One navigation on every device (owner, 2026-11-30): the system's tab view, drawn the
+    /// One navigation on every device: the system's tab view, drawn the
     /// platform's way (iPhone's bottom bar, iPad's and Apple TV's top bar, the Mac's toolbar),
     /// with Search as its search tab. Each tab has its
     /// own page stack (`pages(for:)`).
@@ -198,7 +46,7 @@ struct MainShell: View {
                     }
                 } else {
                     #if os(tvOS)
-                    // Apple TV: names only, as in the TV app (owner, 2026-12-01). Search keeps the
+                    // Apple TV: names only, as in the TV app. Search keeps the
                     // system's magnifying glass.
                     Tab(value: tab, role: tab == .search ? .search : nil) {
                         stack(for: tab)
@@ -212,7 +60,7 @@ struct MainShell: View {
                     #endif
                 }
             }
-            // Watch / Listen isn't a tab any more; it needs a new home (owner, 2026-11-30).
+            // Watch / Listen isn't a tab any more; it needs a new home.
         }
         .modifier(TabViewSearch(query: search, library: library))
         #if os(tvOS)
@@ -249,7 +97,7 @@ struct MainShell: View {
         .toolbar(removing: .title)
         // The window draws its toolbar (the tabs) above everything in it: while the player, Now
         // Playing or the Watch / Listen logo covers the shell, it's hidden, with the close,
-        // minimize and full-screen buttons (owner, 2026-12-01). Other devices present those in a
+        // minimize and full-screen buttons. Other devices present those in a
         // full-screen cover instead (`SignedInRoot`).
         .toolbarVisibility(isCovered ? .hidden : .automatic, for: .windowToolbar)
         #endif
@@ -276,7 +124,7 @@ struct MainShell: View {
 
     /// A tab chosen. The switch is a tab only to sit in the bar: choosing it switches mode and
     /// leaves the tab be. Choosing the tab that's showing again returns it to its first page, as
-    /// in the system's apps (owner, 2026-12-01).
+    /// in the system's apps.
     private func select(_ chosen: MainTab) {
         if chosen == .switchMode { return switchMode(library, reduceMotion: reduceMotion) }
         if chosen == tab, paths[chosen]?.isEmpty == false {
@@ -516,24 +364,6 @@ extension LibraryModel {
     }
 }
 
-/// Pushes a page on the current tab's stack.
-struct OpenRouteAction {
-    let action: @MainActor (Route) -> Void
-
-    @MainActor func callAsFunction(_ route: Route) { action(route) }
-}
-
-private struct OpenRouteKey: EnvironmentKey {
-    static let defaultValue = OpenRouteAction { _ in }
-}
-
-extension EnvironmentValues {
-    var openRoute: OpenRouteAction {
-        get { self[OpenRouteKey.self] }
-        set { self[OpenRouteKey.self] = newValue }
-    }
-}
-
 extension LibraryModel {
     /// Plays a title: a movie or episode straight away; a show or season from its next episode.
     func playTitle(_ item: MediaItem) {
@@ -549,105 +379,4 @@ extension LibraryModel {
             play(PlayRequest(item: item.id))
         }
     }
-}
-
-extension View {
-    /// Apple TV: pictures and rows run under the TV's side and bottom overscan margins (the
-    /// system's 80 pt sides otherwise show as black bars). Text and focusable content keep
-    /// `metrics.screenMargin` (90 pt) from the screen edge, which is overscan-safe. Applied inside
-    /// the navigation stack too: its pages get the safe area again from the system.
-    @ViewBuilder
-    func edgeToEdgeOnTV() -> some View {
-        #if os(tvOS)
-        ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-        #else
-        self
-        #endif
-    }
-
-    /// A tab's first page runs full-bleed with no system bar (owner, 2026-11-28); pushed pages
-    /// show the system's bar and back button (`systemBackButton()`); Apple TV uses the remote's
-    /// Back button. Mac: the window toolbar stays but shows nothing (no title, no
-    /// background, no system back button). Hiding it took the close, minimize and full-screen
-    /// buttons with it (owner, 2026-11-30: keep them).
-    @ViewBuilder
-    func hidesNavigationChrome(_ hidden: Bool = true) -> some View {
-        #if os(macOS)
-        toolbar(removing: .title)
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            .navigationBarBackButtonHidden(hidden)
-        #else
-        toolbarVisibility(hidden ? .hidden : .automatic, for: .navigationBar)
-        #endif
-    }
-}
-
-extension View {
-    /// Every pushed page: the system's navigation bar and back button, so the system's back
-    /// gestures work on every device (iPhone/iPad edge swipe, Mac trackpad and ⌘[) (owner,
-    /// 2026-11-30). The bar floats over the page, which keeps the same room at the top.
-    /// Apple TV: no bar; the remote's Back button.
-    /// `systemBackButton()` on a pushed page; nothing on a tab's first page.
-    @ViewBuilder
-    func backButton(_ pushed: Bool) -> some View {
-        if pushed { systemBackButton() } else { self }
-    }
-
-    @ViewBuilder
-    func systemBackButton() -> some View {
-        #if os(tvOS)
-        hidesNavigationChrome()
-        #else
-        environment(\.pageTopInset, PlatformActions.backButtonClearance)
-            #if os(iOS)
-            // `.automatic` isn't enough: the tab's first page hid the bar, and that sticks.
-            .toolbarVisibility(.visible, for: .navigationBar)
-            #endif
-        #endif
-    }
-}
-
-extension View {
-    /// Mac: measure from the window's top edge, not below the strip the window keeps for its
-    /// (hidden) toolbar. Every top row uses it, so the tab bar, back buttons and the player's
-    /// title row all sit at the same height.
-    @ViewBuilder
-    func macWindowTop() -> some View {
-        #if os(macOS)
-        ignoresSafeArea(.container, edges: .top)
-        #else
-        self
-        #endif
-    }
-}
-
-extension PlatformActions {
-    /// How far a pushed page's own header starts below the top, to clear the back button.
-    /// Where every top row starts (tab bar, back button, the player's title row).
-    static var topRowInset: CGFloat {
-        #if os(macOS)
-        10 + windowTopInset
-        #else
-        4
-        #endif
-    }
-
-    /// Height of a top row's content (the tab bar's pills and glass buttons).
-    static let topRowHeight: CGFloat = 40
-
-    /// How much of a page the window toolbar covers: none, it's solid and pages start below it
-    /// (owner, 2026-11-30).
-    static var toolbarHeight: CGFloat { 0 }
-
-    /// A top row with its spacing above and below. Mac: a little room under the solid toolbar.
-    static var topBarHeight: CGFloat {
-        #if os(macOS)
-        8
-        #else
-        topRowInset + topRowHeight + 14
-        #endif
-    }
-
-    /// How far a pushed page's own header starts below the top, to clear the back button.
-    static var backButtonClearance: CGFloat { topBarHeight }
 }

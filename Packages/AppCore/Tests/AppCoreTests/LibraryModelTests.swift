@@ -97,20 +97,8 @@ import Testing
 
 @MainActor
 @Suite struct LibraryModelTests {
-    func model(servers: [MediaServer], backends: [FakeLibraryServer], settings: AppSettings? = nil,
-               players: PlayerBox = PlayerBox(), speed: Double? = nil,
-               speedDelay: Duration = .zero) throws -> (LibraryModel, FakeAccountProvider) {
-        let provider = FakeAccountProvider()
-        provider.serverList.withLock { $0 = .success(servers) }
-        provider.backends.withLock { map in for backend in backends { map[backend.serverID] = backend } }
-        let library = LibraryModel(session: AccountSession(account: .sample, token: "t"), provider: provider,
-                                   store: try LibraryStore.inMemory(), settings: settings ?? AppSettings(store: InMemorySettingsStore()),
-                                   playback: .fake(players, speed: speed, speedDelay: speedDelay))
-        return (library, provider)
-    }
-
     @Test func connectsEveryServerAndSyncs() async throws {
-        let (library, _) = try model(servers: [.fake("s1"), .fake("s2")],
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1"), .fake("s2")],
                                      backends: [FakeLibraryServer(id: "s1", movies: ["Alien"]), FakeLibraryServer(id: "s2", movies: ["Brazil"])])
         await library.start()
         #expect(await eventually { library.servers.allSatisfy { if case .online = $0.status { true } else { false } } })
@@ -121,7 +109,7 @@ import Testing
     }
 
     @Test func unreachableServerIsMarkedButOthersWork() async throws {
-        let (library, _) = try model(servers: [.fake("s1"), .fake("down")], backends: [FakeLibraryServer(id: "s1", movies: ["Alien"])])
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1"), .fake("down")], backends: [FakeLibraryServer(id: "s1", movies: ["Alien"])])
         await library.start()
         #expect(await eventually {
             if case .unavailable = library.servers.first(where: { $0.id == "down" })?.status { true } else { false }
@@ -132,7 +120,7 @@ import Testing
     @Test func knownServersShowBeforeTheListArrives() async throws {
         let settings = AppSettings(store: InMemorySettingsStore())
         settings.knownServers = [KnownServer(id: "s1", name: "Basement", owned: true)]
-        let (library, provider) = try model(servers: [], backends: [], settings: settings)
+        let (library, provider) = try LibraryModel.test(servers: [], backends: [], settings: settings)
         provider.serverList.withLock { $0 = .failure(.serverUnreachable) }
         await library.start()
         #expect(library.servers.map(\.name) == ["Basement"])
@@ -140,7 +128,7 @@ import Testing
     }
 
     @Test func serversNoLongerSharedLeaveTheCache() async throws {
-        let (library, provider) = try model(servers: [.fake("s1"), .fake("s2")],
+        let (library, provider) = try LibraryModel.test(servers: [.fake("s1"), .fake("s2")],
                                             backends: [FakeLibraryServer(id: "s1", movies: ["Alien"]), FakeLibraryServer(id: "s2", movies: ["Brazil"])])
         await library.start()
         #expect(await eventually { library.connectedBackend(for: "s2") != nil })
@@ -152,7 +140,7 @@ import Testing
     }
 
     @Test func rejectedAccountSignsOut() async throws {
-        let (library, provider) = try model(servers: [], backends: [])
+        let (library, provider) = try LibraryModel.test(servers: [], backends: [])
         provider.serverList.withLock { $0 = .failure(.unauthorized) }
         var signedOut = false
         library.onUnauthorized = { signedOut = true }
@@ -163,7 +151,7 @@ import Testing
     @Test func playingReportsProgressAndUpdatesTheCache() async throws {
         let server = FakeLibraryServer(id: "s1", movies: ["Alien"])
         let players = PlayerBox()
-        let (library, _) = try model(servers: [.fake("s1")], backends: [server], players: players)
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1")], backends: [server], players: players)
         await library.start()
         await library.sync.waitUntilIdle()
         let id = ItemID(serverID: "s1", key: "1")
@@ -195,7 +183,7 @@ import Testing
 
     @Test func playbackFailureShowsWhy() async throws {
         let server = FakeLibraryServer(id: "s1", movies: [])
-        let (library, _) = try model(servers: [.fake("s1")], backends: [server])
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1")], backends: [server])
         await library.start()
         library.play(PlayRequest(item: ItemID(serverID: "s1", key: "404")))
         let player = try #require(library.nowPlaying)

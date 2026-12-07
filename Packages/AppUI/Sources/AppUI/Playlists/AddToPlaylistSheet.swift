@@ -122,7 +122,7 @@ private struct PickerRow<Cover: View>: View {
     @Environment(\.metrics) private var metrics
 
     var body: some View {
-        let size: CGFloat = metrics.layout == .tv ? 72 : 44
+        let size: CGFloat = metrics.isTV ? 72 : 44
         HStack(spacing: metrics.bodySize * 0.8) {
             Group {
                 if let systemImage {

@@ -57,6 +57,10 @@ public protocol MediaServerBackend: Sendable {
     func playbackSource(for part: MediaPart) async throws -> PlaybackSource
     /// Download URL for a sidecar subtitle (`stream.isExternal`); nil for embedded streams.
     func subtitleURL(for stream: MediaStream) -> URL?
+    /// Where to fetch `part`'s original file to keep it on this device. Any credential is in
+    /// `headers`, never the URL, because the request is handed to the system's download service.
+    /// Throws `MediaError.unsupported` when the backend can't.
+    func downloadSource(for part: MediaPart) async throws -> PlaybackSource
     func reportProgress(_ progress: PlaybackProgress) async throws
     func markWatched(_ id: ItemID, watched: Bool) async throws
     /// The scrubber pictures for `part`, when `part.hasPreviewThumbnails`; nil when there are none.
@@ -113,6 +117,7 @@ public extension MediaServerBackend {
     var connectionKind: ServerConnection.Kind? { nil }
     func previewThumbnails(for part: MediaPart) async throws -> PreviewThumbnails? { nil }
     func transcodedSource(_ request: TranscodeRequest) async throws -> PlaybackSource { throw MediaError.unsupported }
+    func downloadSource(for part: MediaPart) async throws -> PlaybackSource { throw MediaError.unsupported }
     func convertsVideo() async -> Bool? { nil }
     func stopTranscode(_ source: PlaybackSource) async {}
     var playlists: (any PlaylistBackend)? { nil }

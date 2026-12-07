@@ -111,7 +111,7 @@ def top_shelf_svg(width: int, height: int) -> Path:
     return out
 
 
-# tvOS requires a layered icon (two to five layers). Orpheum's icon is flat (owner, 2026-12-04: no
+# tvOS requires a layered icon (two to five layers). Orpheum's icon is flat (no
 # layers or 3D effect): the whole artwork is the back layer and the front layer is fully transparent,
 # so nothing separates when the icon is focused; the system only lifts and tilts it as one card.
 LAYERS = ("Front", "Back")  # listed front to back, as Xcode expects

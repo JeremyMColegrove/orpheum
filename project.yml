@@ -17,6 +17,39 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    # One version for every target (release.yml reads it from here).
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "2"
+
+# What the Mac, Apple TV and iPhone apps share.
+targetTemplates:
+  App:
+    sources:
+      # One privacy manifest for all three apps.
+      - path: Apps/Shared/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: AppCore
+      - package: AppUI
+      - package: MediaCore
+    # MPVKit's empty placeholder frameworks fail App Store validation (scripts/strip-stub-frameworks.sh).
+    postBuildScripts:
+      - name: Remove MPVKit placeholder frameworks
+        script: '"$SRCROOT/scripts/strip-stub-frameworks.sh"'
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        # The strip phase deletes from the app bundle, which a sandboxed script may not.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        PRODUCT_NAME: Orpheum
+        # One bundle ID for the Mac, Apple TV and iPhone apps: one App Store app (universal purchase).
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Orpheum
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Orpheum connects to your media servers on your local network.
+        # Export compliance: only standard encryption (HTTPS/TLS), so App Store Connect stops
+        # asking on every upload. Revisit if anything but TLS is added.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
 
 packages:
   MediaCore:
@@ -38,6 +71,7 @@ packages:
 
 targets:
   MacApp:
+    templates: [App]
     type: application
     platform: macOS
     # A shared scheme, so `xcodegen generate` never drops it (Xcode won't recreate it).
@@ -45,18 +79,6 @@ targets:
       testTargets: [MacUITests]
     sources:
       - Apps/MacApp
-      # One privacy manifest for all three apps.
-      - path: Apps/Shared/PrivacyInfo.xcprivacy
-        buildPhase: resources
-    dependencies:
-      - package: AppCore
-      - package: AppUI
-      - package: MediaCore
-    # MPVKit's empty placeholder frameworks fail App Store validation (scripts/strip-stub-frameworks.sh).
-    postBuildScripts:
-      - name: Remove MPVKit placeholder frameworks
-        script: '"$SRCROOT/scripts/strip-stub-frameworks.sh"'
-        basedOnDependencyAnalysis: false
     settings:
       configs:
         # Debug adds one sandbox exception so the app can share its sign-in with the
@@ -66,23 +88,10 @@ targets:
         Release:
           CODE_SIGN_ENTITLEMENTS: Apps/MacApp/MacApp.entitlements
       base:
-        # The strip phase deletes from the app bundle, which a sandboxed script may not.
-        ENABLE_USER_SCRIPT_SANDBOXING: NO
-        PRODUCT_NAME: Orpheum
-        # One bundle ID for the Mac, Apple TV and iPhone apps: one App Store app (universal purchase).
-        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)
-        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Apps/MacApp/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Orpheum
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Orpheum connects to your media servers on your local network.
-        # Export compliance: only standard encryption (HTTPS/TLS), so App Store Connect stops
-        # asking on every upload. Revisit if anything but TLS is added.
-        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         ENABLE_HARDENED_RUNTIME: YES
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "2"
 
   # Xcode's accessibility audit on the Mac app's screens (App Store accessibility labels).
   # Run: xcodebuild test -scheme MacApp -destination 'platform=macOS' -only-testing:MacUITests
@@ -99,46 +108,24 @@ targets:
         TEST_TARGET_NAME: MacApp
 
   TVApp:
+    templates: [App]
     type: application
     platform: tvOS
     # A shared scheme, so `xcodegen generate` never drops it (Xcode won't recreate it).
     scheme: {}
     sources:
       - Apps/TVApp
-      # One privacy manifest for all three apps.
-      - path: Apps/Shared/PrivacyInfo.xcprivacy
-        buildPhase: resources
     dependencies:
-      - package: AppCore
-      - package: AppUI
-      - package: MediaCore
       - target: TVTopShelf
-    # MPVKit's empty placeholder frameworks fail App Store validation (scripts/strip-stub-frameworks.sh).
-    postBuildScripts:
-      - name: Remove MPVKit placeholder frameworks
-        script: '"$SRCROOT/scripts/strip-stub-frameworks.sh"'
-        basedOnDependencyAnalysis: false
     settings:
       base:
-        # The strip phase deletes from the app bundle, which a sandboxed script may not.
-        ENABLE_USER_SCRIPT_SANDBOXING: NO
-        PRODUCT_NAME: Orpheum
-        # One bundle ID for the Mac, Apple TV and iPhone apps: one App Store app (universal purchase).
-        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)
         # The app group shared with the Top Shelf extension (group.<bundle prefix>), and iCloud
         # (CloudKit) for error reports to the developer.
         CODE_SIGN_ENTITLEMENTS: Apps/TVApp/TVApp.entitlements
         # Built by scripts/make-icons.py from Design/AppIcon.
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
-        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Apps/TVApp/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Orpheum
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Orpheum connects to your media servers on your local network.
-        # Export compliance: only standard HTTPS/TLS, as on the Mac.
-        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "2"
 
   # The Apple TV Top Shelf: Continue Watching and Up Next, read from the app group the app writes.
   TVTopShelf:
@@ -159,47 +146,22 @@ targets:
         # extension without it.
         INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64
         CODE_SIGN_ENTITLEMENTS: Apps/TVTopShelf/TVTopShelf.entitlements
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "2"
 
   iOSApp:
+    templates: [App]
     type: application
     platform: iOS
     # A shared scheme, so `xcodegen generate` never drops it (Xcode won't recreate it).
     scheme: {}
     sources:
       - Apps/iOSApp
-      # One privacy manifest for all three apps.
-      - path: Apps/Shared/PrivacyInfo.xcprivacy
-        buildPhase: resources
-    dependencies:
-      - package: AppCore
-      - package: AppUI
-      - package: MediaCore
-    # MPVKit's empty placeholder frameworks fail App Store validation (scripts/strip-stub-frameworks.sh).
-    postBuildScripts:
-      - name: Remove MPVKit placeholder frameworks
-        script: '"$SRCROOT/scripts/strip-stub-frameworks.sh"'
-        basedOnDependencyAnalysis: false
     settings:
       base:
-        # The strip phase deletes from the app bundle, which a sandboxed script may not.
-        ENABLE_USER_SCRIPT_SANDBOXING: NO
-        PRODUCT_NAME: Orpheum
-        # One bundle ID for the Mac, Apple TV and iPhone apps: one App Store app (universal purchase).
-        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)
-        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Apps/iOSApp/Info.plist
         # iCloud (CloudKit) for error reports to the developer.
         CODE_SIGN_ENTITLEMENTS: Apps/iOSApp/iOSApp.entitlements
-        INFOPLIST_KEY_CFBundleDisplayName: Orpheum
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Orpheum connects to your media servers on your local network.
-        # Export compliance: only standard HTTPS/TLS, as on the Mac.
-        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "2"

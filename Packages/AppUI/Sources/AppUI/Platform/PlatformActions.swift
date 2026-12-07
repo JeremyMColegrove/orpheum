@@ -7,9 +7,9 @@ import UIKit
 
 #if os(macOS)
 /// While the player is open in a window, the window takes the movie's shape and keeps it when
-/// resized, so the picture fills it with no bars (owner, 2026-11-28). Full screen is left alone
+/// resized, so the picture fills it with no bars. Full screen is left alone
 /// (bars where the screen's shape differs). On close the window keeps its shape, only unlocked
-/// (owner: snapping back to the old size was jarring).
+/// (snapping back to the old size was jarring).
 struct WindowAspectLock: NSViewRepresentable {
     let aspectRatio: Double?
 

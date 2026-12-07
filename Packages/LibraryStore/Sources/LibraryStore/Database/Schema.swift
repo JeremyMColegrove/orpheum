@@ -76,7 +76,7 @@ enum Schema {
 
     /// Search covers titles only (movies, shows, artists, albums, tracks): episodes and seasons
     /// leave the index, where they were 90% of the rows of a big TV library and slowed every
-    /// search (decisions.md, M8).
+    /// search (decisions.md).
     private static func v2(_ db: Database) throws {
         try db.execute(sql: """
             DELETE FROM itemSearch WHERE rowid IN (SELECT id FROM item WHERE type NOT IN (\(SearchText.indexedTypeList)));

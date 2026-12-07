@@ -6,7 +6,7 @@ import Testing
     #expect(abs(Theme.posterAspectRatio - 2.0 / 3.0) < 0.0001)
 }
 
-/// Sizes adapt to the width, not the platform name (M5.5): a narrow Mac window is compact.
+/// Sizes adapt to the width, not the platform name: a narrow Mac window is compact.
 @Test func layoutFollowsWidth() {
     #if os(tvOS)
     #expect(LayoutClass.forWidth(390) == .tv)

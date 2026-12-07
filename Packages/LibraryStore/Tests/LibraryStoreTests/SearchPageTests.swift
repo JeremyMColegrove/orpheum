@@ -4,7 +4,7 @@ import MediaCore
 import Testing
 @testable import LibraryStore
 
-/// M8: search covers titles only, counts in the same pass, and can take the best of each kind.
+/// Search covers titles only, counts in the same pass, and can take the best of each kind.
 @Suite struct SearchPageTests {
     static func track(_ key: String, _ title: String, album: String, artist: String) -> MediaItem {
         var item = MediaItem(id: ItemID(serverID: serverA, key: key), type: .track, title: title)

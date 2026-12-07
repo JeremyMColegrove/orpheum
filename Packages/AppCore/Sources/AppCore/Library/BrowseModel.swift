@@ -8,7 +8,7 @@ import os
 /// A grid of cached items: a library, every library of one kind, a person's titles, or search
 /// results. Reads the cache in pages as the grid scrolls; re-reads when the cache changes.
 ///
-/// The same title on several servers (matched by catalogue ID, M2) shows once; its detail page
+/// The same title on several servers (matched by catalogue ID) shows once; its detail page
 /// offers every copy.
 @MainActor
 @Observable
@@ -56,8 +56,15 @@ public final class BrowseModel {
         self.needsSearchText = needsSearchText
     }
 
+    /// What's downloaded, with the shows, seasons, albums and artists holding it (the library keeps
+    /// it current): what the Downloaded filter lists.
+    var downloadedItems: Set<ItemID> = [] {
+        didSet { if options.downloaded, downloadedItems != oldValue { Task { await reload() } } }
+    }
+
     public var filter: LibraryFilter {
         var filter = options.apply(to: scope)
+        if options.downloaded { filter.onlyItems = downloadedItems }
         let text = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty {
             filter.text = text
@@ -226,10 +233,12 @@ public struct BrowseOptions: Equatable, Sendable {
     /// First year of a decade (1990).
     public var decade: Int?
     public var qualities: Set<Quality> = []
+    /// Only what's downloaded to this device.
+    public var downloaded = false
 
     public init() {}
 
-    public var isFiltered: Bool { watch != nil || genre != nil || decade != nil || !qualities.isEmpty }
+    public var isFiltered: Bool { watch != nil || genre != nil || decade != nil || !qualities.isEmpty || downloaded }
 
     func apply(to scope: LibraryFilter) -> LibraryFilter {
         var filter = scope
@@ -302,7 +311,7 @@ public extension LibraryFilter {
     }
 }
 
-/// How long typing must pause before the results change (owner, M8). Short text waits longer,
+/// How long typing must pause before the results change. Short text waits longer,
 /// since one or two letters match most of a library and are usually on the way to more; Enter
 /// searches at once.
 public enum SearchPause {

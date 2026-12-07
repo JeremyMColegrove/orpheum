@@ -9,7 +9,7 @@ import PlexKit
 import Testing
 @testable import AppCore
 
-/// The native engine on the owner's real Dolby Vision files, streamed from the server: the
+/// The native engine on real Dolby Vision files on the test server, streamed from the server: the
 /// provisional plan, FFmpeg over HTTPS, the hand-built Dolby Vision format description, and an
 /// hvcC rebuilt from in-band parameter sets (Blocks). Read-only (range requests on the file; no progress is reported, so nothing
 /// reaches the server's history). Opt-in (`PLEX_TEST_PLAYBACK=1`); `ServerClipTests` covers the same

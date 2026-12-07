@@ -1,4 +1,5 @@
 import Foundation
+import LibraryStore
 import MediaCore
 import Synchronization
 @testable import AppCore
@@ -87,4 +88,19 @@ func eventually(_ condition: @MainActor () -> Bool, timeout: Duration = .seconds
         try? await Task.sleep(for: .milliseconds(5))
     }
     return condition()
+}
+
+extension LibraryModel {
+    /// A signed-in library over fake servers, an in-memory cache and fake players.
+    static func test(servers: [MediaServer], backends: [FakeLibraryServer], settings: AppSettings? = nil,
+                     players: PlayerBox = PlayerBox(), speed: Double? = nil, speedDelay: Duration = .zero,
+                     music: MusicBox = MusicBox()) throws -> (LibraryModel, FakeAccountProvider) {
+        let provider = FakeAccountProvider()
+        provider.serverList.withLock { $0 = .success(servers) }
+        provider.backends.withLock { map in for backend in backends { map[backend.serverID] = backend } }
+        let library = LibraryModel(session: AccountSession(account: .sample, token: "t"), provider: provider,
+                                   store: try LibraryStore.inMemory(), settings: settings ?? AppSettings(store: InMemorySettingsStore()),
+                                   playback: .fake(players, speed: speed, speedDelay: speedDelay, music: music))
+        return (library, provider)
+    }
 }

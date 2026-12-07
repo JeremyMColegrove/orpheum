@@ -3,7 +3,7 @@ import DesignSystem
 import SwiftUI
 
 /// Behind Now Playing: the cover's own colours, blurred far past recognition, vivid under a light
-/// veil, drifting and breathing very slowly (owner, 2026-11-30: subtle, tasteful; still with
+/// veil, drifting and breathing very slowly (subtle, tasteful; still with
 /// Reduce Motion). A new album crossfades in.
 ///
 /// The blur is made once per cover, into a small bitmap (`BlurredArtwork`), and drawn large: each

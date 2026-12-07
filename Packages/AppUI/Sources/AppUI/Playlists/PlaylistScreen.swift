@@ -11,7 +11,7 @@ import PhotosUI
 /// and centred on iPhone), over a blur of the cover; then the songs. Choosing a song plays the
 /// playlist from it. Smart playlists are read-only, with a Smart badge.
 ///
-/// The page is one system list (owner, 2026-11-30), so the system keeps focus, deleting and
+/// The page is one system list, so the system keeps focus, deleting and
 /// reordering; removing a song from its menu moves focus to the song above. Each song's menu has Move Up, Move
 /// Down and Remove from This Playlist, sent at once; iPhone and iPad also swipe to delete.
 ///
@@ -213,7 +213,7 @@ private struct PlaylistHeader: View {
                 .padding(.top, topSafeInset + metrics.pageHeaderTop)
             } else {
                 HStack(alignment: .bottom, spacing: metrics.cardSpacing * 1.6) {
-                    cover(size: metrics.layout == .tv ? 380 : 232)
+                    cover(size: metrics.isTV ? 380 : 232)
                     VStack(alignment: .leading, spacing: metrics.bodySize * 0.55) {
                         titleBlock(alignment: .leading)
                         actions
@@ -541,7 +541,7 @@ private struct PlaylistSongs: View {
     var body: some View {
         let playlists: PlaylistsModel = library.playlists
         let id = playlist.id
-        let inset = metrics.screenMargin - (metrics.layout == .tv ? 20 : 12)
+        let inset = metrics.screenMargin - (metrics.isTV ? 20 : 12)
         if let entries = playlists.entries[id] {
             if entries.isEmpty {
                 Group {
@@ -557,7 +557,7 @@ private struct PlaylistSongs: View {
                 .plainListRow(inset: 0)
             } else {
                 if metrics.layout != .compact {
-                    SongListHeader(coverSize: metrics.layout == .tv ? 64 : 40)
+                    SongListHeader(coverSize: metrics.isTV ? 64 : 40)
                         .padding(.bottom, 4)
                         .plainListRow(inset: inset)
                 }
@@ -659,7 +659,7 @@ private struct EditableSongRow: View {
             Image(systemName: "minus.circle.fill")
                 .font(.system(size: 20))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .red)
+                .foregroundStyle(.white, Palette.destructive)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
@@ -687,11 +687,7 @@ private struct EditableSongRow: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             if let duration = entry.item.duration, duration > 0 {
-                Text(ItemText.clock(duration))
-                    .textRole(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.textTertiary)
-                    .frame(minWidth: metrics.bodySize * 3, alignment: .trailing)
+                SongDurationText(duration)
             }
         }
         .textRole(.body)

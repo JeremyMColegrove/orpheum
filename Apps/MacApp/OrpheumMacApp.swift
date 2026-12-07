@@ -7,10 +7,7 @@ import SwiftUI
 /// Settings… (⌘,), which opens the in-app Settings page, Switch User… and Sign Out. Everything else is shared with tvOS and iOS.
 @main
 struct OrpheumMacApp: App {
-    @State private var model = AppModel.live(
-        deviceName: Host.current().localizedName ?? "Mac",
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    )
+    @State private var model = AppModel.live(deviceName: Host.current().localizedName ?? "Mac")
 
     var body: some Scene {
         WindowGroup {
@@ -25,13 +22,13 @@ struct OrpheumMacApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
-            // Settings is a page in the app, not a window (owner).
+            // Settings is a page in the app, not a window.
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { model.showsSettings = true }
                     .keyboardShortcut(",", modifiers: .command)
                     .disabled(!isSignedIn)
             }
-            // The profile's items (the window has no profile button; owner, 2026-11-30).
+            // The profile's items (the window has no profile button).
             CommandGroup(after: .appSettings) {
                 Divider()
                 Button("Switch User…") { model.showsUserSwitcher = true }
@@ -40,7 +37,7 @@ struct OrpheumMacApp: App {
                 Button("Sign Out") { model.signOut() }
                     .disabled(!isSignedIn)
             }
-            // View → Watch / Listen, as the switch at the top of Home (owner, 2026-11-30).
+            // View → Watch / Listen, as the switch at the top of Home.
             CommandGroup(before: .toolbar) {
                 Button("Watch") { switchMode(to: .watch) }
                     .keyboardShortcut("1", modifiers: .command)
@@ -71,8 +68,7 @@ struct OrpheumMacApp: App {
 
     private func switchMode(to mode: AppMode) {
         guard let library = model.library else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        Task { await library.switchMode(to: mode, minimumDuration: AppMode.switchDuration(reduceMotion: reduceMotion)) }
+        AppUI.switchMode(library, to: mode, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private var isSignedIn: Bool {

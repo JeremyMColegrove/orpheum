@@ -57,6 +57,13 @@ import Testing
         #expect(try await keys { _ in } == movies.union(["wire", "wire-1-1", "wire-1-2"]))
     }
 
+    @Test func onlyTheseItems() async throws {
+        let ids: Set<ItemID> = [ItemID(serverID: serverA, key: "heat"), ItemID(serverID: serverA, key: "wire"),
+                                ItemID(serverID: "elsewhere", key: "dune")]
+        #expect(try await keys { $0.onlyItems = ids } == ["heat", "wire"])
+        #expect(try await keys { $0.onlyItems = [] }.isEmpty)
+    }
+
     @Test func libraryTypeAndItemType() async throws {
         #expect(try await keys { $0.libraryTypes = [.movie] } == movies)
         #expect(try await keys { $0.libraryTypes = [.show]; $0.types = [.show] } == ["wire"])

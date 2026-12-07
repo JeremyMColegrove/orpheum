@@ -42,7 +42,7 @@ import Testing
             item.resumePosition = resume
             state.items["1"] = [item]
         }
-        let (library, _) = try LibraryModelTests().model(servers: [.fake("s1")], backends: [server], settings: settings,
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1")], backends: [server], settings: settings,
                                                           players: players, speed: speed, speedDelay: speedDelay)
         await library.start()
         await library.sync.waitUntilIdle()

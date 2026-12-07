@@ -111,6 +111,15 @@ struct QueryBuilder {
     // MARK: Filters
 
     private mutating func addScope(_ filter: LibraryFilter) {
+        if let only = filter.onlyItems {
+            if only.isEmpty {
+                add("0")
+            } else {
+                let sorted = only.sorted { ($0.serverID, $0.key) < ($1.serverID, $1.key) }
+                add("(item.serverID, item.key) IN (VALUES \(Array(repeating: "(?, ?)", count: sorted.count).joined(separator: ", ")))",
+                    sorted.flatMap { [$0.serverID, $0.key] as [(any DatabaseValueConvertible)?] })
+            }
+        }
         if !filter.servers.isEmpty {
             add("item.serverID IN (\(Self.placeholders(filter.servers.count)))", filter.servers.sorted())
         }

@@ -3,8 +3,8 @@ import DesignSystem
 import MediaCore
 import SwiftUI
 
-/// The settings tab (a gear left of Home; owner, 2026-12-01), laid
-/// out like a settings page (owner, 2026-12-01): on the left the user's picture with a few watch
+/// The settings tab (a gear left of Home), laid
+/// out like a settings page: on the left the user's picture with a few watch
 /// stats under it; on the right a Watch / Listen switch (a primary glass button above the list), then the settings categories (each opens
 /// the same category page Settings does: its symbol on the left, its options on the right), then
 /// Switch User and Sign Out. iPhone: the picture and stats head the list.
@@ -19,7 +19,7 @@ struct ProfileScreen: View {
         // "Settings", the tab's name (not the user's: that's under the picture).
         SettingsPage(title: "Settings",
                      side: .profile(name: account?.displayName ?? "?", imageURL: account?.avatar, stats: stats)) {
-            // The page's primary action: the shared primary glass button (owner, 2026-12-01).
+            // The page's primary action: the shared primary glass button.
             if library.availableModes.count > 1 {
                 let target = library.mode.other
                 Button { switchMode(library, to: target, reduceMotion: reduceMotion) } label: {
@@ -82,7 +82,7 @@ struct ProfileSummary: View {
     let stats: WatchStats?
     @Environment(\.metrics) private var metrics
 
-    private var isTV: Bool { metrics.layout == .tv }
+    private var isTV: Bool { metrics.isTV }
     private var isCompact: Bool { metrics.layout == .compact }
 
     var body: some View {

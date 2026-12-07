@@ -70,7 +70,7 @@ enum Environments {
     static let dolbyVisionTV: Set<VideoSignal> = [.sdr, .hlg, .hdr10, .dolbyVision]
     static let receiver51 = AudioRoute(maxPCMChannels: 6, passthrough: [.ac3, .eac3])
 
-    /// The owner's setup with every planned native feature: what the finished engine will do.
+    /// The reference setup with every planned native feature: what the finished engine will do.
     static let target = PlaybackEnvironment(
         device: DeviceCapabilities(platform: .tvOS, engines: [.native, .avPlayer, .mpv], nativeFeatures: Set(NativeFeature.allCases)),
         display: DisplayCapabilities(signals: dolbyVisionTV, matchesDynamicRange: true, matchesFrameRate: true),
@@ -114,6 +114,15 @@ enum Environments {
             audio: AudioRoute(maxPCMChannels: 2))),
     ]
 
+    // The entries of `all` that tests use on their own.
+    static var appleTV: PlaybackEnvironment { all[0].environment }
+    static var hdr10PlusTV: PlaybackEnvironment { all[3].environment }
+    static var sdrTV: PlaybackEnvironment { all[4].environment }
+    static var airPods: PlaybackEnvironment { all[5].environment }
+    static var macHDR: PlaybackEnvironment { all[6].environment }
+    static var macSDR: PlaybackEnvironment { all[7].environment }
+    static var iPhone: PlaybackEnvironment { all[8].environment }
+
     /// Everything on: the best any device could do. A plan below this must explain itself.
     static let ideal = PlaybackEnvironment(
         device: DeviceCapabilities(platform: .tvOS, engines: Set(EngineChoice.allCases), nativeFeatures: Set(NativeFeature.allCases),
@@ -122,7 +131,7 @@ enum Environments {
         audio: AudioRoute(maxPCMChannels: 8, passthrough: [.ac3, .eac3]))
 }
 
-/// The file types the golden plans cover: the owner's real files (canonical fixtures) plus
+/// The file types the golden plans cover: real files on the test server (canonical fixtures) plus
 /// synthetic ones for formats the server doesn't have.
 enum Files {
     static func all() throws -> [(name: String, facts: MediaFacts)] {

@@ -108,7 +108,7 @@ struct ServerConnector: Sendable {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            let identity = try await http.decode(ContainerResponse<IdentityDTO>.self, from: request, using: JSONDecoder())
+            let identity = try await http.decode(ContainerResponse<IdentityDTO>.self, from: request)
             // Another server answered at this address (a reused LAN address): not ours to use.
             guard identity.MediaContainer.machineIdentifier == server.id else { return .failure(.serverUnreachable) }
             let kind: ServerConnection.Kind = connection.relay ? .relay : connection.local ? .local : .remote

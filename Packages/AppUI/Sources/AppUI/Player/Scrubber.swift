@@ -41,13 +41,13 @@ struct Scrubber: View {
             let scrubTime = scrub.time
             let time = scrubTime ?? model.currentTime
             let fraction = min(1, max(0, time / duration))
-            let bar = metrics.layout == .tv ? 10.0 : 5.0
+            let bar = metrics.isTV ? 10.0 : 5.0
             ZStack(alignment: .leading) {
                 // Chapters split the bar into segments with small gaps; hovering or scrubbing names
                 // them. One path filled twice (the played part clipped to the position): no
                 // offscreen compositing pass, since this redraws on every clock tick.
                 let segments = ChapterSegments(starts: model.chapters.dropFirst().map { $0.start / duration },
-                                               gap: metrics.layout == .tv ? 4 : 3)
+                                               gap: metrics.isTV ? 4 : 3)
                 segments.fill(Palette.text.opacity(0.3)).frame(height: bar)
                 segments.fill(Palette.text).frame(height: bar)
                     .clipShape(LeadingFraction(fraction: fraction, minimum: bar))
@@ -105,7 +105,7 @@ struct Scrubber: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: size.width, height: size.height)
                     .clipShape(RoundedRectangle(cornerRadius: metrics.cardRadius * 0.8))
-                    .overlay(RoundedRectangle(cornerRadius: metrics.cardRadius * 0.8).strokeBorder(Palette.text, lineWidth: metrics.layout == .tv ? 3 : 1.5))
+                    .overlay(RoundedRectangle(cornerRadius: metrics.cardRadius * 0.8).strokeBorder(Palette.text, lineWidth: metrics.isTV ? 3 : 1.5))
                 timeLabel(time)
             }
             .fixedSize()
@@ -121,7 +121,7 @@ struct Scrubber: View {
     }
 
     private var previewSize: CGSize {
-        let width: CGFloat = metrics.layout == .tv ? 320 : metrics.layout == .regular ? 240 : 180
+        let width: CGFloat = metrics.isTV ? 320 : metrics.layout == .regular ? 240 : 180
         return CGSize(width: width, height: (width * 9 / 16).rounded())
     }
 

@@ -30,7 +30,7 @@ enum PlatformImage {
 /// Apple TV/iPhone: while held, the idle-timer flag is written again every few seconds, off then
 /// on. tvOS can drop the hold while `isIdleTimerDisabled` still reads true; music set it once
 /// (Now Playing, untouched for a whole album) and the screen saver came on, then the TV slept
-/// (owner, 2026-11-30). Writing only on a change never noticed.
+///. Writing only on a change never noticed.
 @MainActor
 enum ScreenAwake {
     enum Reason: Hashable { case video, nowPlaying }

@@ -17,12 +17,9 @@ enum FFmpeg {
     static let endOfFile = tag(0x45, 0x4F, 0x46, 0x20)           // AVERROR_EOF  "EOF "
     static let exit = tag(0x45, 0x58, 0x49, 0x54)                // AVERROR_EXIT "EXIT"
     static let invalidData = tag(0x49, 0x4E, 0x44, 0x41)         // AVERROR_INVALIDDATA "INDA"
-    static let decoderNotFound = tag(0xF8, 0x44, 0x45, 0x43)     // AVERROR_DECODER_NOT_FOUND
-    static let httpBadRequest = tag(0xF8, 0x34, 0x30, 0x30)
     static let httpUnauthorized = tag(0xF8, 0x34, 0x30, 0x31)
     static let httpForbidden = tag(0xF8, 0x34, 0x30, 0x33)
     static let httpNotFound = tag(0xF8, 0x34, 0x30, 0x34)
-    static let httpOther4xx = tag(0xF8, 0x34, 0x58, 0x58)
     static let httpServerError = tag(0xF8, 0x35, 0x58, 0x58)
     static let again = -EAGAIN
 

@@ -22,14 +22,14 @@ struct MusicHomeScreen: View {
                     if !model.hasLoaded {
                         BackdropView(url: nil, ambient: nil, leadingFade: metrics.layout != .compact)
                             .frame(height: metrics.layout == .compact ? heroHeight
-                                   : pageTopInset + metrics.pageHeaderTop + (metrics.layout == .tv ? 410 : 250))
+                                   : pageTopInset + metrics.pageHeaderTop + (metrics.isTV ? 410 : 250))
                             .frame(maxWidth: .infinity)
                         ShelfSkeleton(cardWidth: metrics.posterWidth * 1.25, aspectRatio: 1)
                     } else {
                         if !model.featured.isEmpty {
                             MusicHero(items: model.featured, topSafeInset: geometry.safeAreaInsets.top)
                         } else {
-                            Color.clear.frame(height: max(metrics.layout == .tv ? 140 : 80, pageTopInset + 12))
+                            Color.clear.frame(height: max(metrics.isTV ? 140 : 80, pageTopInset + 12))
                         }
                         #if os(tvOS)
                         // Apple TV has no mini player: once Back closes Now Playing, this reopens it.
@@ -104,7 +104,7 @@ private struct MusicHero: View {
                     }
                 } else {
                     HStack(alignment: .bottom, spacing: metrics.cardSpacing * 1.5) {
-                        cover(item, size: metrics.layout == .tv ? 380 : 232)
+                        cover(item, size: metrics.isTV ? 380 : 232)
                         details(item)
                     }
                 }
@@ -112,13 +112,13 @@ private struct MusicHero: View {
             .padding(.horizontal, metrics.screenMargin)
             .padding(.bottom, metrics.rowSpacing * 0.5)
             // Measured at its own height, and written only when it grows: `tallest` sets the
-            // hero's minHeight, so measuring the offered space loops (as Home's hero did, 2026-12-04).
+            // hero's minHeight, so measuring the offered space loops (as Home's hero did).
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
                 if height > tallest + 0.5 { tallest = height }
             }
-            // A fixed distance from the top, as on album and playlist pages (owner, 2026-12-01).
-            // iPhone: below the status bar, as the album page's header (owner, 2026-12-02: the
+            // A fixed distance from the top, as on album and playlist pages.
+            // iPhone: below the status bar, as the album page's header (the
             // cover sat under the Dynamic Island when it outgrew a share of the screen).
             .padding(.top, compact ? topSafeInset + metrics.pageHeaderTop : pageTopInset + metrics.pageHeaderTop)
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
@@ -299,7 +299,7 @@ private struct SongShelf: View {
                     }
                 }
                 .padding(.horizontal, metrics.screenMargin - rowInset)
-                .padding(.vertical, metrics.layout == .tv ? 16 : 4)
+                .padding(.vertical, metrics.isTV ? 16 : 4)
             }
             .scrollClipDisabled()
             .focusGroup()
@@ -308,7 +308,7 @@ private struct SongShelf: View {
 
     /// The row highlight reaches a little past the text, so the first column's artwork lines up
     /// with the screen margin.
-    private var rowInset: CGFloat { metrics.layout == .tv ? 20 : 12 }
+    private var rowInset: CGFloat { metrics.isTV ? 20 : 12 }
 
     private var columnWidth: CGFloat {
         switch metrics.layout {
@@ -450,11 +450,11 @@ struct SongList: View {
                 .plainListRow(inset: 0)
         } else {
             let songs = model.items
-            let inset = metrics.screenMargin - (metrics.layout == .tv ? 20 : 12)
+            let inset = metrics.screenMargin - (metrics.isTV ? 20 : 12)
             // The page's full width, like a table: Title and Album columns share what's left after
             // the cover and the time (iPhone puts the album under the title instead).
             if metrics.layout != .compact {
-                SongListHeader(coverSize: metrics.layout == .tv ? 64 : 40)
+                SongListHeader(coverSize: metrics.isTV ? 64 : 40)
                     .padding(.bottom, 4)
                     .plainListRow(inset: inset)
             }

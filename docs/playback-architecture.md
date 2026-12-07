@@ -1,7 +1,7 @@
-# Playback architecture: planner + engines (approved 2026-11-27; step 1, the planner, built 2026-11-27)
+# Playback architecture: planner + engines
 
 Video quality is the product. This document splits playback into **one place that decides** and
-**engines that carry out the decision**. The engine internals are in `docs/native-engine-plan.md`.
+**engines that carry out the decision**. The engine internals are in `docs/native-engine.md`.
 
 ```
  MediaCore facts ─┐   (Plex metadata: provisional)
@@ -20,7 +20,7 @@ The app is for other people's servers too, and their hardware, Plex version and 
 - **Direct play is the base path:** the server only sends the file's bytes, which every server can
   do. Everything quality-related (Dolby Vision conversion, audio, subtitles) runs on the Apple device,
   which we know and can test. The result is the same picture on every server.
-- **Server conversion (Plex Direct Stream/transcode) is only the bandwidth fallback** (M5 quality
+- **Server conversion (Plex Direct Stream/transcode) is only the bandwidth fallback** (quality
   step-down), where losing DV is acceptable and is shown in a note.
 - **Native sample-buffer engine rather than in-app remux to HLS for AVPlayer:** the DV work is the
   same either way, but HLS on Apple can't carry TrueHD/DTS losslessly, and AVPlayer's HLS errors are
@@ -30,11 +30,10 @@ The app is for other people's servers too, and their hardware, Plex version and 
 
 - Depends on **MediaCore only**. No AVFoundation, VideoToolbox, libmpv or FFmpeg (lint-enforced like
   the other boundaries). So every decision is a pure function, and tests run in milliseconds.
-- Absorbs `EngineSelector` and `SubtitlePolicy` from PlaybackKit, and their tests.
 - `PlaybackKit` depends on it: engines take a `PlaybackPlan`, not raw media facts.
 - `AppCore` owns the flow: gather inputs, plan, hand the plan to the engine, re-plan on events.
 
-### As built (step 1)
+### API
 
 `PlaybackPlanner.plan(_ facts: MediaFacts, environment: PlaybackEnvironment, preferences: PlaybackPreferences,
 choice: TrackSelection) -> PlaybackPlan`, in `Packages/PlaybackPlanner`.
@@ -42,7 +41,7 @@ choice: TrackSelection) -> PlaybackPlan`, in `Packages/PlaybackPlanner`.
 | Input | Contents |
 | --- | --- |
 | `MediaFacts` | `source` (`.metadata` = provisional, `.file` = confirmed), container, the streams as MediaCore `MediaStream`s (so the probe can fill the same type), and profile 7's enhancement-layer type (FEL/MEL, file only). `MediaFacts(version:part:)` builds the provisional facts. |
-| `PlaybackEnvironment` | `DeviceCapabilities` (platform, engines in this build, AV1 and Dolby Vision decoding), `DisplayCapabilities` (signals the display shows, Match Content range/frame rate), `AudioRoute` (max PCM channels, AC3/EAC3 passthrough). `.conservative(platform:)` until `CapabilityProbe` exists: today's engines, SDR, stereo. |
+| `PlaybackEnvironment` | `DeviceCapabilities` (platform, engines in this build, AV1 and Dolby Vision decoding), `DisplayCapabilities` (signals the display shows, Match Content range/frame rate), `AudioRoute` (max PCM channels, AC3/EAC3 passthrough). `.conservative(platform:)` for tests: SDR, stereo. |
 | `PlaybackPreferences` | audio/subtitle language, passthrough on/off, profile 7 handling (convert to 8.1 by default, or base layer). |
 | `TrackSelection` | the user's explicit audio stream and subtitle (`.automatic`, `.off`, `.stream(id)`). |
 
@@ -51,7 +50,7 @@ signal, `toneMapping` (system/MPV)), `audio` (`AudioPlan`: stream, passthrough o
 decode to N channels), `subtitles` (`SubtitlePlan`: selected stream, renderer, the IDs this engine offers),
 `display` (`DisplayCriteria`, tvOS only), `notes` (`PlanNote`, each with a user-facing `message`).
 
-**Engine choice, as built:** every engine that plays the file gets a full plan, and the best wins
+**Engine choice:** every engine that plays the file gets a full plan, and the best wins
 (picture, then keeping Atmos, then channels), ties going to native → AVPlayer → MPV. Strict preference
 order would break rule 3 in one case the property tests found: Dolby Vision with an SDR base layer
 (profiles 8.2, 9) on an HDR display without Dolby Vision, where the native engine shows the SDR base
@@ -65,7 +64,7 @@ re-plans with that track and reopens. `session.plan` is public for the stats ove
 
 1. **Total:** every input gives a plan. Unknown or missing facts choose the safest path (never a crash
    or a dead end while any engine could play the file).
-2. **Subtitles never change the engine, video or audio plan** (owner decision, M3). Tested as a
+2. **Subtitles never change the engine, video or audio plan.** Tested as a
    property: for every golden case, every subtitle choice gives an identical engine/video/audio plan.
 3. **Monotonic:** adding a capability (DV display, passthrough route) never produces a worse plan.
 4. **The file beats the metadata:** once the demuxer confirms the facts, the plan is recomputed from
@@ -95,14 +94,14 @@ re-plans with that track and reopens. `session.plan` is public for the stats ove
 
 | File | DV display (Apple TV + DV TV) | HDR10-only display | SDR display / Mac EDR |
 | --- | --- | --- | --- |
-| **P5** (BL compat 0, IPTPQc2) | native → `.native(5)`, TV in DV mode | native; the system's DV decoder renders for HDR10 *(spike verifies)*; else MPV `.reshapeAndToneMap` | native to EDR on Mac; MPV reshape + tone map otherwise. **Never `.baseLayer`:** P5's base is not displayable (green/purple picture) |
-| **P7** MEL/FEL (UHD BD, BL compat 6) | native → `.convertToP81` via libdovi, EL NALs stripped; note says FEL lost if FEL | `.baseLayer` → HDR10 | `.baseLayer` + tone map |
+| **P5** (BL compat 0, IPTPQc2) | native → `.native(5)`, TV in DV mode | native; the system's DV decoder renders for HDR10; else MPV `.reshapeAndToneMap` | native to EDR on Mac; MPV reshape + tone map otherwise. **Never `.baseLayer`:** P5's base is not displayable (green/purple picture) |
+| **P7** MEL/FEL (UHD BD, BL compat 6) | native → `.convertToP81` (libdovi port), EL NALs stripped; note says FEL lost if FEL | `.baseLayer` → HDR10 | `.baseLayer` + tone map |
 | **P8.1** (BL compat 1) | `.native(8)` | `.baseLayer` → HDR10 | EDR / tone map |
 | **P8.4** (HLG) | `.native(8)` | `.baseLayer` → HLG | tone map |
 | **P8.2** (SDR base) | `.native(8)` | `.baseLayer` → SDR | `.baseLayer` |
 | **P10** (AV1 DV), P4, P9, unknown | `.baseLayer` until verified on hardware | `.baseLayer` | `.baseLayer` (P10.0 like P5: reshape via MPV) |
 
-If the native engine is unavailable (spike fails, or VideoToolbox can't decode the codec), every DV
+If the native engine is unavailable (VideoToolbox can't decode the codec), every DV
 row falls back to MPV with libplacebo: DV metadata applied, tone-mapped to the best output signal MPV
 can send (HDR10 PQ on tvOS/EDR on Mac, *to verify*). That output is correct, but it isn't Dolby Vision.
 
@@ -122,7 +121,7 @@ Default audio track = preference language, then the best track on *this route*. 
 Atmos, a TrueHD 7.1 and an EAC3 5.1 Atmos track are both fine, so the planner prefers the
 lossless one. This scoring is a test table too.
 
-**As built (step 3):** `.passthrough` means "handed to the system compressed": bitstreamed where the
+`.passthrough` means "handed to the system compressed": bitstreamed where the
 output takes it, decoded by the system otherwise. So AC3/EAC3 go compressed whenever the engine can
 (AVPlayer; native with `NativeFeature.passthrough`) and passthrough is allowed, whatever the output;
 Atmos counts as kept when the output bitstreams EAC3 or renders spatial audio
@@ -133,7 +132,7 @@ compressed for any track.
 
 Computed **after** engine/video/audio are fixed (rule 2). Native engine: text formats go to the
 app's overlay; ASS/SSA to libass → bitmap overlay; PGS/VobSub to FFmpeg's decoder → bitmap overlay.
-MPV: `.engine`. AVPlayer: the existing M3 policy (text only). Forced-only, default and language rules
+MPV: `.engine`. AVPlayer: text only, drawn by the app. Forced-only, default and language rules
 live here, not in the UI.
 
 ## 6. Engines apply plans (PlaybackKit)
@@ -145,7 +144,7 @@ live here, not in the UI.
   so mpv's configuration is reviewed as data.
 - **Native applier:** plan → pipeline setup (RPU conversion mode, EL stripping, audio renderer format,
   subtitle decoders).
-- **Picture steps** (`VideoPlan.processing`, 2026-11-29): `PlaybackPreferences.frameProcessing`
+- **Picture steps** (`VideoPlan.processing`): `PlaybackPreferences.frameProcessing`
   asks for steps (upscale, sharpen, interpolate); the planner keeps them only on the native engine,
   only with a stage in this build (`NativeFeature.upscaling`/`.sharpening`/`.frameInterpolation`),
   and never for a picture sent as Dolby Vision (`.native`, `.convertToProfile8`). Each step left out
@@ -156,40 +155,18 @@ live here, not in the UI.
   headroom, `AVAudioSession` route channels and formats. It publishes changes as new
   `DeviceCapabilities`/`OutputCapabilities` values.
 
-## 7. MediaCore changes (as built)
+## 7. Testing
 
-- `MediaStream.dolbyVision` (profile, level, BL compatibility, EL present) and `frameRate` already
-  existed, so `DynamicRange` is unchanged. The only addition is **`MediaStream.level`** (video only,
-  information for the stats overlay). It was added for an "HEVC level correction" that turned out to
-  be based on a wrong diagnosis (native-engine-plan.md, spike results) and was removed. FEL/MEL
-  stays on `MediaFacts` (file only).
-
-## 8. Testing
-
-As built: 68 tests in `PlaybackPlannerTests`. The golden matrix is 16 file types × 8 device setups in
+The golden matrix is 16 file types × 8 device setups in
 `Packages/PlaybackPlanner/Tests/PlaybackPlannerTests/Golden/` (`plans.json` exact, `decision-table.md`
 readable; `RECORD_PLANS=1` re-records). The property tests run 3,000 generated cases per rule.
 
-- **Golden matrix:** ~15 file profiles (the owner's real P5/P7/P8 files' facts, HDR10, HDR10+,
+- **Golden matrix:** ~15 file profiles (real P5/P7/P8 files' facts, HDR10, HDR10+,
   SDR H.264, 10-bit H.264, VC-1, AV1, DTS-HD, TrueHD Atmos, EAC3 Atmos, PGS/ASS/SRT) × ~8 device
   profiles (Apple TV + DV TV + 5.1 receiver, Apple TV + HDR10 TV, Apple TV + SDR TV, Mac EDR,
   Mac SDR screen, iPhone, AirPods route, stereo TV) → one JSON plan per cell. Any change shows up
-  as a readable diff; the owner can review decisions without reading code.
+  as a readable diff; decisions can be reviewed without reading code.
 - **Property tests** for rules 1–3 and 6 over generated inputs.
 - **Engine tests:** each applier golden-tested; the contract suite keeps running every engine.
-- **Real files:** integration tests probe the owner's DV files (read-only, first seconds) and check
+- **Real files:** integration tests probe real DV files (read-only, first seconds) and check
   provisional plan == confirmed plan, or that the difference is expected and noted.
-
-## 9. Order of work
-
-1. **Done (2026-11-27): PlaybackPlanner package** (EngineSelector/SubtitlePolicy moved in, golden
-   matrix, properties, session fallback, `NativeFeature` so plans only use what's built).
-2. **Done: native-engine spike and engine core** (native-engine-plan.md steps 1–2). It checks the planner's DV rows
-   against real hardware behaviour (P5 on HDR10 display, P7 → 8.1 accepted by the renderer).
-3. **`CapabilityProbe`** for macOS and tvOS.
-4. **Native engine** steps 2–6, each step taking plans as input.
-5. **MPV applier + on-screen Metal output** (unverified since M3) as the fallback path.
-6. **M4 player screen** on top: the stats overlay shows the plan and its notes.
-
-If the spike fails, steps 1, 3 and 5 still stand; the table in §3 changes to MPV rows, and we rethink
-DV output before going further.

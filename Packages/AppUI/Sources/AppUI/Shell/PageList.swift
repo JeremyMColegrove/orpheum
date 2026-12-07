@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Pages made of rows (a playlist, an album, the Songs page, Add Songs) are one system list
-// (owner, 2026-11-30): the system keeps focus when rows come and go (Apple TV), swiping and
+//: the system keeps focus when rows come and go (Apple TV), swiping and
 // reordering (iPhone, iPad), and scrolling. Our rows keep their own look on top of it.
 
 extension View {

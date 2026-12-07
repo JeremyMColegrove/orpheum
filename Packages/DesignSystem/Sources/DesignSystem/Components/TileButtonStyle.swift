@@ -48,7 +48,7 @@ private struct CardFocusTarget: ViewModifier {
                 }
             }
             .scaleEffect(isFocused && !reduceMotion ? (scale ?? metrics.focusScale) : 1)
-            .shadow(color: .black.opacity(isFocused ? 0.6 : 0), radius: metrics.layout == .tv ? 24 : 8, y: metrics.layout == .tv ? 14 : 4)
+            .shadow(color: .black.opacity(isFocused ? 0.6 : 0), radius: metrics.isTV ? 24 : 8, y: metrics.isTV ? 14 : 4)
             .zIndex(isFocused ? 1 : 0)
             .animation(Motion.focus(reduced: reduceMotion), value: isFocused)
     }

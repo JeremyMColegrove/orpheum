@@ -5,7 +5,7 @@ import PlexKit
 import Testing
 @testable import AppCore
 
-/// M2 acceptance: a full sync of the owner's real server into the cache. Read-only. Runs when the
+/// A full sync of the real test server into the cache. Read-only. Runs when the
 /// Debug Mac app has written its developer session (sign in once), and is skipped otherwise.
 @Suite(.enabled(if: LiveSync.session != nil, "No Plex session: sign in with the Debug Mac app"))
 struct LibrarySyncIntegrationTests {
@@ -66,7 +66,7 @@ enum LiveSync {
         #endif
     }()
 
-    /// Streaming the owner's movies from the server (on-screen windows, minutes, the network) is
+    /// Streaming real movies from the server (on-screen windows, minutes, the network) is
     /// opt-in: `PLEX_TEST_PLAYBACK=1`. The suite instead plays half-second clips cut from the same
     /// files, offline and offscreen (PlaybackKit's `ServerClipTests`; `ServerClipRecorder` makes them).
     static var playback: Bool { session != nil && ProcessInfo.processInfo.environment["PLEX_TEST_PLAYBACK"] == "1" }

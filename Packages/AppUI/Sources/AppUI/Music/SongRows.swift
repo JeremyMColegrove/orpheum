@@ -50,9 +50,10 @@ struct SongListRow: View {
             SongRowLabel(song: song, leading: leading, isCurrent: isCurrent, isPlaying: music.isPlaying,
                          hovering: hovering, showsAlbumColumn: showsAlbumColumn && metrics.layout != .compact,
                          detailLine: detailLine, artworkURL: music.artworkURL(for: song, size: metrics.pixels(Int(coverSize * 2))),
-                         coverSize: coverSize, trailingInset: menuWidth)
+                         coverSize: coverSize, trailingInset: menuWidth, downloaded: library.downloadedIDs.contains(song.id))
         }
         .buttonStyle(SongRowButtonStyle(striped: striped, hovering: hovering, isCurrent: isCurrent))
+        .playableOffline(isCurrent || library.canPlay(song))
         #if !os(tvOS)
         .overlay(alignment: .trailing) {
             // "…" sits over the row's right end, outside its button, so it opens a menu rather than
@@ -104,8 +105,8 @@ struct SongListRow: View {
         }
     }
 
-    private var coverSize: CGFloat { metrics.layout == .tv ? 64 : 40 }
-    private var rowInset: CGFloat { metrics.layout == .tv ? 20 : 12 }
+    private var coverSize: CGFloat { metrics.isTV ? 64 : 40 }
+    private var rowInset: CGFloat { metrics.isTV ? 20 : 12 }
     /// Room kept at the row's right end for "…" (none on Apple TV, which uses the context menu).
     private var menuWidth: CGFloat {
         #if os(tvOS)
@@ -117,8 +118,7 @@ struct SongListRow: View {
 
     private var detailLine: String? {
         let album = showsAlbumInLine || (showsAlbumColumn && metrics.layout == .compact) ? song.parentTitle : nil
-        let parts = [showsArtist ? MusicPlayer.artist(of: song) : nil, album].compactMap(\.self).filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return [showsArtist ? MusicPlayer.artist(of: song) : nil, album].dotJoined
     }
 
     private func accessibilityLabel(isCurrent: Bool, isPlaying: Bool) -> String {
@@ -142,6 +142,7 @@ private struct SongRowLabel: View {
     let artworkURL: URL?
     let coverSize: CGFloat
     let trailingInset: CGFloat
+    var downloaded = false
     @Environment(\.isFocused) private var isFocused
     @Environment(\.metrics) private var metrics
 
@@ -166,19 +167,14 @@ private struct SongRowLabel: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            if downloaded {
+                DownloadedMark(onArtwork: false)
+            }
             if showsAlbumColumn {
-                Text(song.parentTitle ?? "")
-                    .textRole(.caption)
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: metrics.albumColumnWidth, alignment: .leading)
+                SongAlbumColumn(title: song.parentTitle)
             }
             if let duration = song.duration, duration > 0 {
-                Text(ItemText.clock(duration))
-                    .textRole(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.textTertiary)
-                    .frame(minWidth: metrics.bodySize * 3, alignment: .trailing)
+                SongDurationText(duration)
             }
             Color.clear.frame(width: trailingInset, height: 1)
         }
@@ -262,7 +258,7 @@ struct SongRowButtonStyle: ButtonStyle {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            let tv = metrics.layout == .tv
+            let tv = metrics.isTV
             configuration.label
                 .padding(.vertical, tv ? 12 : 7)
                 .padding(.horizontal, tv ? 20 : 12)
@@ -276,7 +272,7 @@ struct SongRowButtonStyle: ButtonStyle {
 
         private var fill: Color {
             if configuration.isPressed { return Palette.raised }
-            if isFocused { return metrics.layout == .tv ? Palette.raised : Palette.surface }
+            if isFocused { return metrics.isTV ? Palette.raised : Palette.surface }
             if hovering { return Palette.surface }
             if isCurrent { return Palette.accent.opacity(0.08) }
             return striped ? Palette.surface.opacity(0.55) : .clear
@@ -306,7 +302,7 @@ struct SongListHeader: View {
         }
         .font(.system(size: metrics.captionSize, weight: .semibold))
         .foregroundStyle(Palette.textTertiary)
-        .padding(.horizontal, metrics.layout == .tv ? 20 : 12)
+        .padding(.horizontal, metrics.isTV ? 20 : 12)
         .padding(.bottom, 6)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.stroke).frame(height: 1) }
         .accessibilityElement(children: .combine)
@@ -317,4 +313,34 @@ extension Metrics {
     /// The Songs page's Album column: at most this wide, so on a wide window the extra room goes
     /// to the title (narrow windows share the width evenly).
     var albumColumnWidth: CGFloat { layout == .tv ? 480 : 320 }
+}
+
+/// A song row's length, in its own right-aligned column.
+struct SongDurationText: View {
+    let duration: TimeInterval
+    @Environment(\.metrics) private var metrics
+
+    init(_ duration: TimeInterval) { self.duration = duration }
+
+    var body: some View {
+        Text(ItemText.clock(duration))
+            .textRole(.caption)
+            .monospacedDigit()
+            .foregroundStyle(Palette.textTertiary)
+            .frame(minWidth: metrics.bodySize * 3, alignment: .trailing)
+    }
+}
+
+/// A song row's Album column, on screens wide enough for one.
+struct SongAlbumColumn: View {
+    let title: String?
+    @Environment(\.metrics) private var metrics
+
+    var body: some View {
+        Text(title ?? "")
+            .textRole(.caption)
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(1)
+            .frame(maxWidth: metrics.albumColumnWidth, alignment: .leading)
+    }
 }

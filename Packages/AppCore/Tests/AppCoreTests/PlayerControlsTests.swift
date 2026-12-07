@@ -148,7 +148,7 @@ import Testing
         #expect(controls.back { false })
     }
 
-    /// Controls up: Back hides them, the next Back (at a normal pace) leaves (owner, 2026-12-02).
+    /// Controls up: Back hides them, the next Back (at a normal pace) leaves.
     @Test func backHidesThenLeaves() {
         let clock = Clock()
         let controls = Self.playing(clock)

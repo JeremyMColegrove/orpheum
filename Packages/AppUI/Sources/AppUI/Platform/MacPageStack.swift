@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// Mac: a tab's pages in AppKit's page controller, so the trackpad's "Swipe between pages" slides
-/// the page away to the one underneath, as in Safari (owner, 2026-11-30). SwiftUI's
+/// the page away to the one underneath, as in Safari. SwiftUI's
 /// `NavigationStack` has no swipe on the Mac. Pushing and popping go through `path`, as with a
 /// navigation stack: the toolbar's back button (⌘[) pops, and a finished swipe trims the path.
 /// Each page keeps its own hosting controller while it's on the stack, so its state and scroll

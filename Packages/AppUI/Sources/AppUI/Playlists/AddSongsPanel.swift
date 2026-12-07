@@ -4,7 +4,7 @@ import LibraryStore
 import MediaCore
 import SwiftUI
 
-// "Add Songs" from a playlist's ⋯: the same panel everywhere (owner, 2026-11-30). Mac and Apple
+// "Add Songs" from a playlist's ⋯: the same panel everywhere. Mac and Apple
 // TV: it slides in from the right over the dimmed playlist, like Now Playing's Up Next; clicking
 // the dimmed playlist, Back (Menu) or Escape closes it. iPhone and iPad: the same panel in a
 // drawer that rests at half height, the playlist still showing and usable above it.
@@ -46,7 +46,7 @@ private struct AddSongsPresentation: ViewModifier {
     #endif
 
     private func sidePanel(_ content: Content) -> some View {
-        let tv = metrics.layout == .tv
+        let tv = metrics.isTV
         return content
             // Behind the panel the playlist only shows: focus and clicks stay in the panel.
             .disabled(isPresented)
@@ -94,7 +94,7 @@ struct AddSongsPanel: View {
     private var playlists: PlaylistsModel { library.playlists }
 
     var body: some View {
-        let tv = metrics.layout == .tv
+        let tv = metrics.isTV
         #if os(iOS)
         let drawer = true
         #else
@@ -144,7 +144,7 @@ struct AddSongsPanel: View {
     }
 
     private var header: some View {
-        let inset = metrics.layout == .tv ? 40.0 : 20.0
+        let inset = metrics.isTV ? 40.0 : 20.0
         return VStack(alignment: .leading, spacing: metrics.bodySize * 0.6) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -173,7 +173,7 @@ struct AddSongsPanel: View {
         let held = Set((playlists.entries[id] ?? []).map(\.item.id))
         let items = model.items
         let shown = items.indices.filter { !held.contains(items[$0].id) || added.contains(items[$0].id) }
-        let inset: CGFloat = metrics.layout == .tv ? 20 : 8
+        let inset: CGFloat = metrics.isTV ? 20 : 8
         if !model.hasLoaded {
             LoadingView().frame(maxWidth: .infinity, minHeight: 240).plainListRow(inset: 0)
         } else if shown.isEmpty && items.count >= model.total {
@@ -255,7 +255,7 @@ private struct AddSongRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let size: CGFloat = metrics.layout == .tv ? 64 : 40
+        let size: CGFloat = metrics.isTV ? 64 : 40
         let wide = metrics.layout != .compact
         Button(action: add) {
             HStack(spacing: metrics.bodySize * 0.8) {
@@ -273,18 +273,10 @@ private struct AddSongRow: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if wide {
-                        Text(song.parentTitle ?? "")
-                            .textRole(.caption)
-                            .foregroundStyle(Palette.textSecondary)
-                            .lineLimit(1)
-                            .frame(maxWidth: metrics.albumColumnWidth, alignment: .leading)
+                        SongAlbumColumn(title: song.parentTitle)
                     }
                     if let duration = song.duration, duration > 0 {
-                        Text(ItemText.clock(duration))
-                            .textRole(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.textTertiary)
-                            .frame(minWidth: metrics.bodySize * 3, alignment: .trailing)
+                        SongDurationText(duration)
                     }
                 }
                 // Added: the song dims; the green tick stays bright.
@@ -307,8 +299,6 @@ private struct AddSongRow: View {
     }
 
     private func detail(includingAlbum: Bool) -> String? {
-        let parts = [MusicPlayer.artist(of: song), includingAlbum ? song.parentTitle : nil]
-            .compactMap(\.self).filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        [MusicPlayer.artist(of: song), includingAlbum ? song.parentTitle : nil].dotJoined
     }
 }

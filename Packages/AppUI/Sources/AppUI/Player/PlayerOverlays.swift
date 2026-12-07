@@ -22,7 +22,7 @@ struct StatsOverlay: View {
         .font(.system(size: metrics.captionSize - 1).monospaced())
         .foregroundStyle(Palette.text)
         .padding(14)
-        .frame(maxWidth: metrics.layout == .tv ? 1000 : 560, alignment: .leading)
+        .frame(maxWidth: metrics.isTV ? 1000 : 560, alignment: .leading)
         .glassSurface(in: RoundedRectangle(cornerRadius: 14))
     }
 }

@@ -13,7 +13,7 @@ public struct PlaybackFactory: Sendable {
     let watchesNetwork: Bool
     /// Starts the media services at launch so the first play doesn't (nothing in tests).
     let warmUp: @Sendable () async -> Void
-    /// The music engine (M9); tests pass a fake.
+    /// The music engine; tests pass a fake.
     let makeMusicOutput: @MainActor @Sendable () -> any MusicOutput
 
     init(environment: @escaping @MainActor @Sendable () async -> PlaybackEnvironment,

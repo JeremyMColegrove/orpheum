@@ -5,9 +5,9 @@ import PlaybackKit
 import Testing
 @testable import AppCore
 
-/// The app's quality switch on the owner's server: `PlaybackSession` asks Plex for a conversion and
+/// The app's quality switch on the test server: `PlaybackSession` asks Plex for a conversion and
 /// AVPlayer plays and seeks in it, then back to the original. Starts and stops a conversion on the
-/// server (owner approved); progress reports are dropped, so no watch history.
+/// server; progress reports are dropped, so no watch history.
 @MainActor
 @Suite(.serialized, .enabled(if: LiveSync.session != nil && ProcessInfo.processInfo.environment["PLEX_TEST_TRANSCODE"] == "1",
                              "Set PLEX_TEST_TRANSCODE=1 with the Debug Mac app signed in"))

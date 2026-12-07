@@ -154,7 +154,7 @@ public struct ProgressBar: View {
                 }
             }
         }
-        .frame(height: metrics.layout == .tv ? 8 : 5)
+        .frame(height: metrics.isTV ? 8 : 5)
         .accessibilityElement()
         .accessibilityLabel(fraction.map { "\(Int(($0 * 100).rounded())) percent" } ?? "In progress")
     }
@@ -288,7 +288,7 @@ public struct PinPad: View {
     }
 
     public var body: some View {
-        if metrics.layout == .tv {
+        if metrics.isTV {
             HStack(spacing: 14) {
                 ForEach([1, 2, 3, 4, 5, 6, 7, 8, 9, 0], id: \.self) { digit in key("\(digit)") { onDigit(digit) } }
                 key("⌫", label: "Delete", action: onDelete)

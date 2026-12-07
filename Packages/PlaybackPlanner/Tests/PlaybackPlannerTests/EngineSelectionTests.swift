@@ -4,7 +4,7 @@ import MediaCoreTestSupport
 import Testing
 @testable import PlaybackPlanner
 
-/// Engine choice with the engines built today (AVPlayer, MPV): the rules `EngineSelector` had in M3,
+/// Engine choice with the engines built today (AVPlayer, MPV): the base engine rules,
 /// carried over unchanged.
 @Suite struct EngineSelectionTodayTests {
     struct Row: CustomTestStringConvertible, Sendable {
@@ -94,7 +94,7 @@ import Testing
         #expect(PlaybackPlanner.plan(facts, environment: Self.today()).engine == .mpv)
     }
 
-    /// The owner's real files (canonical fixtures from the server).
+    /// Real files on the test server (canonical fixtures from the server).
     @Test(arguments: ["detail-dv-p8-hdr10plus-mp4", "detail-dv-p5-mkv", "detail-dv-p7-truehd-atmos", "detail-hdr10", "detail-movie"])
     func serverFilesNeedMPVToday(name: String) throws {
         #expect(PlaybackPlanner.plan(try Make.canonical(name), environment: Self.today()).engine == .mpv)
@@ -139,7 +139,7 @@ import Testing
 
 /// Engine choice once the native engine exists.
 @Suite struct EngineSelectionNativeTests {
-    static let environment = Environments.all[0].environment
+    static let environment = Environments.appleTV
 
     @Test(arguments: ["detail-dv-p8-hdr10plus-mp4", "detail-dv-p5-mkv", "detail-dv-p7-truehd-atmos", "detail-hdr10", "detail-movie"])
     func serverFilesPlayNatively(name: String) throws {

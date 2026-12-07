@@ -4,7 +4,7 @@ import MediaCore
 import Observation
 import os
 
-/// Runs library syncs in the background so the UI never waits for one (owner decision after M2):
+/// Runs library syncs in the background so the UI never waits for one:
 /// when a server connects (app launch), when the app comes back to the foreground and the last
 /// sync is older than `staleAfter`, every `interval` while the app stays open, and on "Sync Now",
 /// which re-lists everything (`forceFull`) so deletions show up at once.

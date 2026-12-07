@@ -3,7 +3,7 @@ import MediaCore
 import Testing
 @testable import LibraryStore
 
-/// M2 acceptance: a search returns in under 50 ms on a 5,000-item synthetic library.
+/// A search returns in under 50 ms on a 5,000-item synthetic library.
 @Suite struct BenchmarkTests {
     static let words = ["shadow", "river", "night", "empire", "silent", "golden", "winter", "last", "storm", "city",
                         "dream", "iron", "lost", "garden", "fire", "ocean", "broken", "star", "machine", "secret",

@@ -24,7 +24,7 @@ struct PlexPlaylistAPI: PlaylistBackend {
     // MARK: Reading
 
     func playlists() async throws -> [Playlist] {
-        let response = try await http.decode(ContainerResponse<PlaylistContainer>.self, from: Endpoint.list(server), using: JSONDecoder())
+        let response = try await http.decode(ContainerResponse<PlaylistContainer>.self, from: Endpoint.list(server))
         return (response.MediaContainer.Metadata ?? []).compactValues().map { $0.playlist(serverID: serverID) }
     }
 
@@ -36,34 +36,17 @@ struct PlexPlaylistAPI: PlaylistBackend {
     }
 
     func entries(of id: PlaylistID) -> AsyncThrowingStream<[PlaylistEntry], Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    var start = 0
-                    var smartIDs = SmartEntryIDs()
-                    while true {
-                        let request = Endpoint.items(server, playlist: id.key, start: start, size: server.pageSize)
-                        let page = try await http.decode(ContainerResponse<MetadataContainer>.self, from: request,
-                                                         using: JSONDecoder()).MediaContainer
-                        let raw = page.Metadata ?? []
-                        let entries = raw.compactValues().map { dto in
-                            PlaylistEntry(id: dto.playlistItemID.map { PlaylistEntryID(rawValue: String($0)) } ?? smartIDs.next(for: dto.ratingKey),
-                                          item: dto.item(serverID: serverID))
-                        }
-                        if entries.count < raw.count {
-                            Self.logger.error("Skipped \(raw.count - entries.count) undecodable entries in playlist \(id.key, privacy: .public)")
-                        }
-                        if !entries.isEmpty { continuation.yield(entries) }
-                        start += raw.count
-                        if raw.isEmpty || (page.totalSize.map { start >= $0 } ?? (raw.count < server.pageSize)) { break }
-                    }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
+        let server = server, serverID = serverID
+        return server.paged("playlist \(id.key)", logger: Self.logger,
+                            request: { Endpoint.items(server, playlist: id.key, start: $0, size: $1) },
+                            transform: {
+                                var smartIDs = SmartEntryIDs()
+                                return { dto in
+                                    PlaylistEntry(id: dto.playlistItemID.map { PlaylistEntryID(rawValue: String($0)) }
+                                                      ?? smartIDs.next(for: dto.ratingKey),
+                                                  item: dto.item(serverID: serverID))
+                                }
+                            })
     }
 
     // MARK: Creating and adding
@@ -77,8 +60,7 @@ struct PlexPlaylistAPI: PlaylistBackend {
 
         let chunks = Self.chunks(of: items)
         let response = try await http.decode(ContainerResponse<PlaylistContainer>.self,
-                                             from: Endpoint.create(server, title: title, kind: kind, keys: chunks.first ?? []),
-                                             using: JSONDecoder()).MediaContainer
+                                             from: Endpoint.create(server, title: title, kind: kind, keys: chunks.first ?? [])).MediaContainer
         guard var playlist = response.Metadata?.compactValues().first?.playlist(serverID: serverID) else {
             throw MediaError.decoding(underlying: "no playlist in create response")
         }
@@ -103,8 +85,7 @@ struct PlexPlaylistAPI: PlaylistBackend {
     /// One request. Unknown keys don't fail: they count as neither requested nor added (verified).
     private func add(keys: [String], to playlist: Playlist) async throws -> PlaylistAddResult {
         let response = try await http.decode(ContainerResponse<PlaylistContainer>.self,
-                                             from: Endpoint.add(server, playlist: playlist.id.key, keys: keys),
-                                             using: JSONDecoder()).MediaContainer
+                                             from: Endpoint.add(server, playlist: playlist.id.key, keys: keys)).MediaContainer
         let updated: Playlist
         if let returned = response.Metadata?.compactValues().first?.playlist(serverID: serverID) {
             updated = returned
@@ -274,7 +255,8 @@ struct PlaylistDTO: Decodable {
     let ratingKey: String
     let title: String?
     let summary: String?
-    let smart: Bool?
+    /// `false` in JSON (verified); `0`/`1` accepted too, as Plex sends for some flags.
+    let smart: LenientBool?
     let playlistType: String?
     /// The server's mosaic of the first entries; its path ends in `updatedAt`.
     let composite: String?
@@ -287,32 +269,6 @@ struct PlaylistDTO: Decodable {
     let viewCount: Int?
     let lastViewedAt: Int?
 
-    private enum CodingKeys: String, CodingKey {
-        case ratingKey, title, summary, smart, playlistType, composite, thumb, duration, leafCount, addedAt, updatedAt, viewCount, lastViewedAt
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        ratingKey = try container.decode(String.self, forKey: .ratingKey)
-        title = try container.decodeIfPresent(String.self, forKey: .title)
-        summary = try container.decodeIfPresent(String.self, forKey: .summary)
-        // `false` in JSON (verified); accept `0`/`1` too, as Plex sends for some flags.
-        if let flag = try? container.decodeIfPresent(Bool.self, forKey: .smart) {
-            smart = flag
-        } else {
-            smart = (try? container.decodeIfPresent(Int.self, forKey: .smart)).map { $0 != 0 }
-        }
-        playlistType = try container.decodeIfPresent(String.self, forKey: .playlistType)
-        composite = try container.decodeIfPresent(String.self, forKey: .composite)
-        thumb = try container.decodeIfPresent(String.self, forKey: .thumb)
-        duration = try container.decodeIfPresent(Int.self, forKey: .duration)
-        leafCount = try container.decodeIfPresent(Int.self, forKey: .leafCount)
-        addedAt = try container.decodeIfPresent(Int.self, forKey: .addedAt)
-        updatedAt = try container.decodeIfPresent(Int.self, forKey: .updatedAt)
-        viewCount = try container.decodeIfPresent(Int.self, forKey: .viewCount)
-        lastViewedAt = try container.decodeIfPresent(Int.self, forKey: .lastViewedAt)
-    }
-
     func playlist(serverID: String) -> Playlist {
         let custom = thumb.flatMap { $0.isEmpty ? nil : ImageRef(rawValue: $0) }
         return Playlist(
@@ -320,7 +276,7 @@ struct PlaylistDTO: Decodable {
             title: title ?? "Untitled",
             summary: summary.flatMap { $0.isEmpty ? nil : $0 },
             kind: Playlist.Kind(rawValue: playlistType ?? "unknown"),
-            isSmart: smart ?? false,
+            isSmart: smart?.value ?? false,
             itemCount: leafCount ?? 0,
             // Milliseconds here (the items listing's container says seconds: not used).
             duration: TimeInterval(plexMilliseconds: duration),

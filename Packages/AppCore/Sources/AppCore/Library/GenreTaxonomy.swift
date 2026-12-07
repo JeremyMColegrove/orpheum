@@ -1,6 +1,6 @@
 import Foundation
 
-/// Genre tags as people think of them, for Home's rows (owner, 2026-11-29: titles with similar
+/// Genre tags as people think of them, for Home's rows (titles with similar
 /// genres belong in the same row, whatever their tags say).
 ///
 /// Two layers:

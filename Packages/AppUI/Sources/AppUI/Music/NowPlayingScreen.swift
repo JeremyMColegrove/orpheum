@@ -4,7 +4,7 @@ import MediaCore
 import PlaybackKit
 import SwiftUI
 
-/// The song playing, full screen, with the cover as the whole point (owner, 2026-11-30): the TV
+/// The song playing, full screen, with the cover as the whole point: the TV
 /// at a party. TV, Mac and iPad: the cover large in the middle over a dark blur of itself and the
 /// song's name under it, and nothing else while it plays undisturbed. Any input brings back the
 /// time (a bar nearly the screen's width) and one compact row of controls. iPhone (in the hand): the cover on top, the song, the time and the
@@ -118,8 +118,8 @@ struct NowPlayingScreen: View {
     }
 
     #if os(iOS)
-    /// The pill at the top, as on the system's sheets and Apple Music's Now Playing (owner,
-    /// 2026-12-02): tap it to close, or pull the screen down. Fades with the controls (iPad).
+    /// The pill at the top, as on the system's sheets and Apple Music's Now Playing: tap it
+    /// to close, or pull the screen down. Fades with the controls (iPad).
     private var grabber: some View {
         Button { close() } label: {
             Capsule()
@@ -245,9 +245,9 @@ struct NowPlayingScreen: View {
     // MARK: Layouts
 
     /// TV, Mac, iPad: the stage (the cover and what's under it), with Up Next beside it on the
-    /// right (owner, 2026-11-30: on Apple TV too, not a row along the bottom).
+    /// right (on Apple TV too, not a row along the bottom).
     private var wide: some View {
-        let tv = metrics.layout == .tv
+        let tv = metrics.isTV
         return HStack(spacing: metrics.screenMargin) {
             stage
             if showsQueue {
@@ -266,7 +266,7 @@ struct NowPlayingScreen: View {
     /// never moves when they come and go). A window too small for all of that switches to the
     /// small-window controls (`mini`) instead.
     private var stage: some View {
-        let tv = metrics.layout == .tv
+        let tv = metrics.isTV
         return GeometryReader { proxy in
             let layout = Self.stageLayout(proxy.size)
             if settings.nowPlayingShowsNeighbours, !showsQueue {
@@ -290,7 +290,7 @@ struct NowPlayingScreen: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
-        // Turning the neighbouring covers on or off is instant (owner, 2026-12-01: no fade).
+        // Turning the neighbouring covers on or off is instant (no fade).
         .animation(.smooth(duration: 0.4), value: record)
         // The row glides along as the queue moves (each cover keeps its identity).
         .animation(reduceMotion ? .easeInOut(duration: 0.4) : .smooth(duration: 0.6), value: music.current?.id)
@@ -390,9 +390,9 @@ struct NowPlayingScreen: View {
             .accessibilityHidden(true)
     }
 
-    private var belowSpacing: CGFloat { metrics.layout == .tv ? 22 : 12 }
+    private var belowSpacing: CGFloat { metrics.isTV ? 22 : 12 }
     /// Between the cover and the song's line.
-    private var stageGap: CGFloat { metrics.layout == .tv ? 32 : 18 }
+    private var stageGap: CGFloat { metrics.isTV ? 32 : 18 }
 
     /// A window too small for the full screen: narrower or shorter than the movie player's small
     /// window, or (wide layouts) too short for the song and controls under the cover.
@@ -413,7 +413,7 @@ struct NowPlayingScreen: View {
     }
 
     /// The song right under the cover, always; then the time and the controls, which come and go
-    /// together. All three span nearly the screen's width (owner, 2026-11-30): the time bar end to
+    /// together. All three span nearly the screen's width: the time bar end to
     /// end, shuffle and repeat at the far left, Up Next at the far right, the transport centred.
     /// Measured, so a window too short for them switches to `mini`.
     private var belowCover: some View {
@@ -498,12 +498,12 @@ struct NowPlayingScreen: View {
     // MARK: Pieces
 
     /// Esc: puts away whatever is on top, as Back does: Up Next when it's open, else Now Playing.
-    /// Never shown (owner, 2026-12-02: no chevron at the top; the collapse button in the controls
+    /// Never shown (no chevron at the top; the collapse button in the controls
     /// closes the screen), only there for the shortcut.
     private var closeButton: some View {
         Button { back() } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: metrics.layout == .tv ? 34 : 22, weight: .semibold))
+                .font(.system(size: metrics.isTV ? 34 : 22, weight: .semibold))
                 .foregroundStyle(Palette.text.opacity(0.55))
                 .frame(width: 56, height: 44)
                 .contentShape(Rectangle())
@@ -553,7 +553,7 @@ struct NowPlayingScreen: View {
                         .overlay { card.strokeBorder(Palette.stroke, lineWidth: 1) }
                 }
             }
-            .shadow(color: Palette.background.opacity(0.6), radius: metrics.layout == .tv ? 60 : 34, y: metrics.layout == .tv ? 28 : 16)
+            .shadow(color: Palette.background.opacity(0.6), radius: metrics.isTV ? 60 : 34, y: metrics.isTV ? 28 : 16)
             .id(url)
             .zIndex(Double(coverTurn))
             .transition(replace)
@@ -585,7 +585,7 @@ struct NowPlayingScreen: View {
     @ViewBuilder
     private var songLine: some View {
         if let song = music.current {
-            let size = metrics.layout == .tv ? metrics.bodySize : metrics.headlineSize
+            let size = metrics.isTV ? metrics.bodySize : metrics.headlineSize
             HStack(spacing: size * 0.5) {
                 EqualizerBars(playing: music.isPlaying && !music.isBuffering, color: tint ?? Palette.textSecondary)
                     .frame(width: size * 0.8, height: size * 0.75)
@@ -631,427 +631,4 @@ enum NowPlayingFocus: Hashable {
     /// The wake surface, while the controls are hidden.
     case surface
     case previous, play, next, shuffle, repeatMode, neighbours, record, queue, collapse
-}
-
-// MARK: Controls
-
-/// One compact row: previous, play/pause and next centred; shuffle and repeat at its left end; the
-/// output picker (iPhone, iPad) and Up Next at its right. iPhone is too narrow for that: shuffle,
-/// previous, play, next and repeat spread evenly (play still centred), with the output picker and
-/// Up Next under them. Bare icons, no glass. A toggle that's on is amber with a dot under it; on
-/// Apple TV the focused control's name shows under it. Neither takes layout room.
-private struct NowPlayingControls: View {
-    let music: MusicPlayer
-    var focus: FocusState<NowPlayingFocus?>.Binding
-    @Binding var showsQueue: Bool
-    /// The neighbouring covers' switch (TV, Mac, iPad); nil on iPhone.
-    let showsNeighbours: Binding<Bool>?
-    /// The record style's switch (every layout).
-    let showsRecord: Binding<Bool>
-    let activity: () -> Void
-    /// Previous (false) or next (true), so the cover slides the right way.
-    let skip: (Bool) -> Void
-    /// Closes Now Playing (back to the mini player).
-    let collapse: () -> Void
-    @Environment(\.metrics) private var metrics
-
-    private var tv: Bool { metrics.layout == .tv }
-
-    var body: some View {
-        Group {
-            if metrics.layout == .compact {
-                VStack(spacing: 22) {
-                    HStack(spacing: 0) {
-                        shuffle
-                        Spacer(minLength: 0)
-                        previous
-                        Spacer(minLength: 0)
-                        playPause
-                        Spacer(minLength: 0)
-                        next
-                        Spacer(minLength: 0)
-                        repeatButton
-                    }
-                    HStack(spacing: 18) {
-                        Spacer(minLength: 0)
-                        outputPicker
-                        recordButton
-                        queue
-                        collapseButton
-                    }
-                }
-            } else {
-                // The transport is centred on its own; the ends sit over it, so play/pause stays
-                // in the middle whatever is at either side.
-                ZStack {
-                    HStack(spacing: tv ? 40 : 22) {
-                        previous
-                        playPause
-                        next
-                    }
-                    HStack(spacing: tv ? 22 : 10) {
-                        shuffle
-                        repeatButton
-                        Spacer(minLength: 0)
-                        outputPicker
-                        neighboursButton
-                        recordButton
-                        queue
-                        collapseButton
-                    }
-                }
-            }
-        }
-        .focusGroup()
-    }
-
-    private var previous: some View {
-        control("Previous", systemImage: "backward.end.fill", kind: .plain, focus: .previous) { skip(false) }
-            .shortcut(.leftArrow)
-    }
-
-    private var playPause: some View {
-        control(music.playPauseTitle, systemImage: music.playPauseSymbol,
-                kind: .main, focus: .play) { if !music.isLoading { music.togglePlayPause() } }
-            .loadingSpinner(music.isLoading)
-            .disabledWhileLoading(music.isLoading)
-            .shortcut(.space, modifiers: [])
-    }
-
-    private var next: some View {
-        control("Next", systemImage: "forward.end.fill", kind: .plain, focus: .next) { skip(true) }
-            .shortcut(.rightArrow)
-            .disabled(!music.canSkipForward)
-    }
-
-    private var shuffle: some View {
-        control(music.queue.isShuffled ? "Shuffle On" : "Shuffle Off", systemImage: "shuffle",
-                kind: .toggle(on: music.queue.isShuffled), focus: .shuffle) { music.setShuffled(!music.queue.isShuffled) }
-    }
-
-    private var repeatButton: some View {
-        control(repeatTitle, systemImage: music.queue.repeatMode == .one ? "repeat.1" : "repeat",
-                kind: .toggle(on: music.queue.repeatMode != .off), focus: .repeatMode) { music.cycleRepeat() }
-    }
-
-    private var queue: some View {
-        control(showsQueue ? "Hide Up Next" : "Up Next", systemImage: "music.note.list",
-                kind: .toggle(on: showsQueue), focus: .queue) { showsQueue.toggle() }
-    }
-
-    /// Not on Apple TV: Back on the remote closes the screen there.
-    @ViewBuilder
-    private var collapseButton: some View {
-        #if !os(tvOS)
-        control("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left", kind: .plain,
-                focus: .collapse) { collapse() }
-        #endif
-    }
-
-    @ViewBuilder
-    private var neighboursButton: some View {
-        if let showsNeighbours {
-            control(showsNeighbours.wrappedValue ? "Hide Previous and Next" : "Show Previous and Next",
-                    systemImage: "rectangle.split.3x1", kind: .toggle(on: showsNeighbours.wrappedValue),
-                    focus: .neighbours) { showsNeighbours.wrappedValue.toggle() }
-        }
-    }
-
-    private var recordButton: some View {
-        control(showsRecord.wrappedValue ? "Show Cover" : "Show Record", systemImage: "record.circle",
-                kind: .toggle(on: showsRecord.wrappedValue), focus: .record) { showsRecord.wrappedValue.toggle() }
-    }
-
-    @ViewBuilder
-    private var outputPicker: some View {
-        #if os(iOS)
-        RoutePicker()
-            .frame(width: 40, height: 40)
-            .accessibilityLabel("Output")
-        #endif
-    }
-
-    private var repeatTitle: String {
-        switch music.queue.repeatMode {
-        case .off: "Repeat Off"
-        case .all: "Repeat All"
-        case .one: "Repeat One"
-        }
-    }
-
-    private func control(_ title: String, systemImage: String, kind: TransportButtonStyle.Kind, focus value: NowPlayingFocus,
-                         action: @escaping () -> Void) -> some View {
-        Button { activity(); action() } label: {
-            Label(title, systemImage: systemImage)
-        }
-        .buttonStyle(TransportButtonStyle(kind: kind, title: title))
-        .help(title)
-        .focused(focus, equals: value)
-    }
-}
-
-private struct TransportButtonStyle: ButtonStyle {
-    enum Kind: Equatable {
-        /// Play/pause: a solid white circle (amber when focused, like Play everywhere).
-        case main
-        case plain
-        case toggle(on: Bool)
-    }
-
-    let kind: Kind
-    let title: String
-
-    func makeBody(configuration: Configuration) -> some View {
-        TransportButtonBody(configuration: configuration, kind: kind, title: title)
-    }
-}
-
-private struct TransportButtonBody: View {
-    let configuration: ButtonStyleConfiguration
-    let kind: TransportButtonStyle.Kind
-    let title: String
-    @Environment(\.metrics) private var metrics
-    @Environment(\.isFocused) private var isFocused
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var tv: Bool { metrics.layout == .tv }
-    /// The play circle's diameter: compact, the cover is the big thing.
-    private var mainSize: CGFloat { tv ? 76 : metrics.layout == .compact ? 72 : 46 }
-    /// The other icons' point size.
-    private var iconSize: CGFloat { tv ? 28 : metrics.layout == .compact ? 22 : 16 }
-    private var dotSize: CGFloat { tv ? 6 : 4 }
-    private var gap: CGFloat { tv ? 6 : 3 }
-
-    var body: some View {
-        glyph
-            // The on-dot and (TV) the focused name hang under the icon without taking layout room,
-            // so every icon in the row shares one centre line.
-            .overlay(alignment: .bottom) {
-                VStack(spacing: gap * 1.5) {
-                    if case .toggle = kind {
-                        Circle()
-                            .fill(isOn ? Palette.accent : .clear)
-                            .frame(width: dotSize, height: dotSize)
-                    }
-                    if tv {
-                        Text(title)
-                            .font(.system(size: metrics.captionSize, weight: .medium))
-                            .foregroundStyle(Palette.text)
-                            .lineLimit(1)
-                            .opacity(isFocused ? 1 : 0)
-                    }
-                }
-                .fixedSize()
-                .alignmentGuide(VerticalAlignment.bottom) { [gap] in $0[.top] - gap }
-            }
-            // Play/pause is only disabled while a song loads: its spinner says so, the circle stays.
-            .opacity(isEnabled || kind == .main ? 1 : 0.35)
-            .scaleEffect(scale)
-            .animation(Motion.focus(reduced: reduceMotion), value: isFocused)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-            .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var glyph: some View {
-        if kind == .main {
-            configuration.label
-                .labelStyle(.iconOnly)
-                .font(.system(size: mainSize * 0.36, weight: .bold))
-                .foregroundStyle(isFocused ? Palette.onAccent : Palette.onPrimary)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: mainSize, height: mainSize)
-                .background(Circle().fill(isFocused ? Palette.accent : Palette.primaryFill))
-                .shadow(color: Palette.background.opacity(isFocused && tv ? 0.5 : 0), radius: 16, y: 8)
-        } else {
-            configuration.label
-                .labelStyle(.iconOnly)
-                .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(isOn ? Palette.accent : Palette.text)
-                .frame(width: iconSize * 2, height: iconSize * 2)
-                // Focus (TV, keyboard): a soft glass disc behind the icon.
-                .background(Circle().fill(isFocused ? Palette.glass : .clear))
-        }
-    }
-
-    private var isOn: Bool { kind == .toggle(on: true) }
-
-    private var scale: CGFloat {
-        if configuration.isPressed { return 0.92 }
-        return isFocused && tv && !reduceMotion ? 1.12 : 1
-    }
-}
-
-/// The song's time: a slim white bar on a faint track, the times under it in monospaced figures
-/// (`showsTimes`; they keep their room either way, so nothing shifts). Drag along it to seek where
-/// there's a pointer or touch; VoiceOver adjusts it by 10 s.
-private struct NowPlayingTimeline: View {
-    let music: MusicPlayer
-    let showsTimes: Bool
-    @State private var dragging: Double?
-    @Environment(\.metrics) private var metrics
-
-    var body: some View {
-        let duration = max(music.duration, 0.1)
-        let time = dragging ?? music.currentTime
-        let barHeight: CGFloat = metrics.layout == .regular ? 4 : 6
-        VStack(spacing: metrics.layout == .tv ? 10 : 6) {
-            GeometryReader { proxy in
-                let fraction = min(1, max(0, time / duration))
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.text.opacity(0.2))
-                    Capsule().fill(Palette.text.opacity(0.9)).frame(width: proxy.size.width * fraction)
-                }
-                .frame(height: dragging == nil ? barHeight : barHeight * 1.8)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                #if !os(tvOS)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { drag in
-                            dragging = min(1, max(0, drag.location.x / max(proxy.size.width, 1))) * duration
-                        }
-                        .onEnded { _ in
-                            if let target = dragging { music.seek(to: target) }
-                            dragging = nil
-                        }
-                )
-                #endif
-                .animation(.easeOut(duration: 0.15), value: dragging == nil)
-            }
-            // Taller than the bar where it can be dragged: an easy target.
-            .frame(height: metrics.layout == .tv ? barHeight : 18)
-            HStack {
-                Text(ItemText.clock(time))
-                Spacer()
-                Text("-" + ItemText.clock(max(0, music.duration - time)))
-            }
-            .font(.system(size: metrics.captionSize, design: .monospaced))
-            .foregroundStyle(Palette.textSecondary)
-            .opacity(showsTimes || dragging != nil ? 1 : 0)
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Position")
-        .accessibilityValue(ItemText.spokenDuration(time))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: music.seek(to: min(duration, music.currentTime + 10))
-            case .decrement: music.seek(to: max(0, music.currentTime - 10))
-            @unknown default: break
-            }
-        }
-    }
-}
-
-// MARK: Up next
-
-/// TV, Mac, iPad (beside the cover) and iPhone (in its place): the queue as a system list; swipe a
-/// song left to remove it (Apple TV: long press). Put away by the chevron at the top, Esc, Back,
-/// or the Up Next button.
-private struct UpNextList: View {
-    let music: MusicPlayer
-    @Environment(\.metrics) private var metrics
-    @Environment(PlaylistCoordinator.self) private var playlistCoordinator
-    /// Apple TV: the list opens on its first song (what plays next), not on whichever row is
-    /// nearest the button focus came from.
-    @FocusState private var focusedRow: MusicQueue.Entry.ID?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: metrics.bodySize * 0.6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Up Next").textRole(.rowTitle).foregroundStyle(Palette.text)
-                Spacer(minLength: 8)
-                if !queueSongs.isEmpty {
-                    Button { playlistCoordinator.newPlaylist(with: queueSongs) } label: {
-                        Label("Save as Playlist", systemImage: "text.badge.plus")
-                    }
-                    .buttonStyle(ListRowButtonStyle())
-                    .fixedSize()
-                    .textRole(.caption)
-                    .foregroundStyle(Palette.textSecondary)
-                    .help("Save the song playing and Up Next as a new playlist")
-                }
-            }
-            if music.queue.upNext.isEmpty {
-                Text(music.queue.repeatMode == .all ? "The queue starts over after this song." : "Nothing after this song.")
-                    .textRole(.body)
-                    .foregroundStyle(Palette.textSecondary)
-                Spacer(minLength: 0)
-            } else {
-                // A system list: swipe a song left for Remove.
-                List {
-                    ForEach(music.queue.upNext) { entry in
-                        QueueRow(music: music, entry: entry)
-                            .focused($focusedRow, equals: entry.id)
-                            .id(entry.id)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
-                            #if !os(tvOS)
-                            .listRowSeparator(.hidden)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) { music.remove(entry.id) } label: {
-                                    Label("Remove", systemImage: "xmark")
-                                }
-                            }
-                            #endif
-                    }
-                }
-                .listStyle(.plain)
-                #if os(tvOS)
-                .defaultFocus($focusedRow, music.queue.upNext.first?.id)
-                #endif
-                #if !os(tvOS)
-                .scrollContentBackground(.hidden)
-                #endif
-                .scrollIndicators(.hidden)
-                #if os(tvOS)
-                .onAppear {
-                    // Once the rows exist (the next update).
-                    Task { focusedRow = music.queue.upNext.first?.id }
-                }
-                #endif
-            }
-        }
-        .focusGroup()
-    }
-
-    /// The song playing and Up Next, as a playlist can hold them: songs, from the playing song's
-    /// server (a playlist belongs to one server).
-    private var queueSongs: [MediaItem] {
-        guard let current = music.queue.current?.item else { return [] }
-        let songs = [current] + music.queue.upNext.map(\.item)
-        var seen = Set<ItemID>()
-        return songs.filter { $0.type == .track && $0.id.serverID == current.id.serverID && seen.insert($0.id).inserted }
-    }
-}
-
-private struct QueueRow: View {
-    let music: MusicPlayer
-    let entry: MusicQueue.Entry
-    @Environment(\.metrics) private var metrics
-
-    var body: some View {
-        let size: CGFloat = metrics.layout == .tv ? 64 : 44
-        Button { music.playNow(entry.id) } label: {
-            HStack(spacing: metrics.bodySize * 0.8) {
-                RemoteImage(url: music.artworkURL(for: entry.item, size: 120), maxPixelSize: 120, systemImage: "music.note")
-                    .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.item.title).textRole(.body).foregroundStyle(Palette.text).lineLimit(1)
-                    if let artist = MusicPlayer.artist(of: entry.item) {
-                        Text(artist).textRole(.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 8)
-                Text(ItemText.clock(entry.item.duration ?? 0)).textRole(.caption).monospacedDigit().foregroundStyle(Palette.textTertiary)
-            }
-        }
-        .buttonStyle(ListRowButtonStyle())
-        .contextMenu {
-            Button(role: .destructive) { music.remove(entry.id) } label: { Label("Remove from Queue", systemImage: "minus.circle") }
-        }
-        .accessibilityHint("Plays this song now; the rest of Up Next stays")
-    }
 }

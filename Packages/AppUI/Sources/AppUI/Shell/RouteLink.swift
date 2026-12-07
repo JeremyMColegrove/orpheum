@@ -5,8 +5,8 @@ import SwiftUI
 /// stack (iPhone, iPad, Apple TV). On the Mac, whose pages live in AppKit's page controller
 /// (`MacPageStack`), a button through the shell's `openRoute`. A Mac list row is a button too,
 /// drawn as a row (`MacListRowStyle`): a `NavigationLink` in a Mac list selects its row, and
-/// nothing deselects it when you come back (it stayed blue until a click elsewhere; owner,
-/// 2026-12-02).
+/// nothing deselects it when you come back (it stays blue until a click
+/// elsewhere).
 struct RouteLink<Label: View>: View {
     let route: Route
     /// A row in a list: on the Mac, the whole row clicks, with a chevron at the end.

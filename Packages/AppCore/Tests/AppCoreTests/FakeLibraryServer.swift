@@ -102,6 +102,9 @@ final class FakeLibraryServer: MediaServerBackend, @unchecked Sendable {
         PlaybackSource(url: URL(string: "https://\(serverID).test\(part.key)")!)
     }
     func subtitleURL(for stream: MediaStream) -> URL? { nil }
+    func downloadSource(for part: MediaPart) async throws -> PlaybackSource {
+        PlaybackSource(url: URL(string: "https://\(serverID).test/download\(part.key)")!, headers: ["X-Token": "t"])
+    }
     func reportProgress(_ progress: PlaybackProgress) async throws { state.withLock { $0.progress.append(progress) } }
     func markWatched(_ id: ItemID, watched: Bool) async throws { state.withLock { $0.watched.append((id, watched)) } }
     func transcodedSource(_ request: TranscodeRequest) async throws -> PlaybackSource {
@@ -143,9 +146,12 @@ final class FakePlayer: PlayerAdapter {
 
     /// Where `load` opened it.
     private(set) var openedAt: TimeInterval?
+    /// What `load` opened.
+    private(set) var source: PlayerSource?
 
     func load(_ source: PlayerSource, startAt: TimeInterval) async throws {
         openedAt = startAt
+        self.source = source
         currentTime = startAt
         state = .paused
     }

@@ -8,17 +8,17 @@ import MediaCore
 /// decades and decade × genre ("1980s Action Movies"), countries and country × genre ("Korean
 /// Thrillers"), studios and networks, people, acclaimed titles, new releases, Under 90 Minutes,
 /// Dolby Vision, Watch It Again. With
-/// `includesMusic` (off on Home, owner 2026-11-29; kept for M9's Music home): Recently Added
+/// `includesMusic` (off on Home, on for Listen's Home): Recently Added
 /// Albums, album genres and decades, More from an artist, taking their turn among them.
 ///
-/// A row only appears when it's worth a row (owner, 2026-11-29: plenty of genres when there are
+/// A row only appears when it's worth a row (plenty of genres when there are
 /// enough titles to fill them, never a mess of rows repeating the same movies):
 /// - **Enough titles:** 6 (collections 3, a director 4, an actor 5, an artist's albums 4).
 /// - **Not the whole library:** a grouping holding more than 70 % of the movies (or shows) is just
 ///   the library again.
 /// - **New faces first:** within a row, titles shown up front least often so far come first (never
 ///   shown, then once…), keeping the row's own order otherwise (collections keep release order).
-/// - **At least 20 % different from every row above** (owner's rule): at most 8 of its first 10 are
+/// - **At least 20 % different from every row above** : at most 8 of its first 10 are
 ///   in the first 10 of any one row above, the fixed rows included.
 /// - **No worn-out titles:** a title is up front (first 10) in at most 3 rows; a row whose first 10
 ///   would be mostly such titles is all repeats and is left out.
@@ -196,7 +196,7 @@ public struct HomeRowPlanner: Sendable {
     }
 
     /// Recently Added Albums (always the first music row), album genres, decades, and artists with
-    /// 4+ albums. Albums open their page; music plays from M9.
+    /// 4+ albums. Albums open their page.
     private func musicRows(_ albums: [TitleFacts], affinity: Affinity) -> [Candidate] {
         guard !albums.isEmpty else { return [] }
         var result: [Candidate] = []

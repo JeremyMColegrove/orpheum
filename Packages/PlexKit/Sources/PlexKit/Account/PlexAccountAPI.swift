@@ -10,7 +10,7 @@ struct PlexAccountAPI: Sendable {
     static let linkURL = URL(validLiteral: "https://plex.tv/link")
     static let linkDisplayText = "plex.tv/link"
 
-    /// What Plex's own QR code for a PIN opens (decoded from `/api/v2/pins/qr/{code}`, 2026-11-28):
+    /// What Plex's own QR code for a PIN opens (decoded from `/api/v2/pins/qr/{code}`):
     /// plex.tv/link with the code filled in.
     static func prefilledLinkURL(code: String) -> URL? {
         var components = URLComponents(string: "https://www.plex.tv/link/")

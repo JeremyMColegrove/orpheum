@@ -34,7 +34,7 @@ struct PlexServerAPI: MediaServerBackend {
 
     func libraries() async throws -> [Library] {
         let response = try await http.decode(ContainerResponse<DirectoryContainer>.self,
-                                             from: Endpoint.sections(self), using: JSONDecoder())
+                                             from: Endpoint.sections(self))
         return (response.MediaContainer.Directory ?? []).compactValues().map { $0.library(serverID: serverID) }
     }
 
@@ -68,31 +68,41 @@ struct PlexServerAPI: MediaServerBackend {
 
     func itemCount(in library: Library, type: ItemType?) async throws -> Int {
         let request = Endpoint.items(self, library: library, type: type ?? library.type, filters: [], start: 0, size: 0)
-        let page = try await http.decode(ContainerResponse<MetadataContainer>.self, from: request, using: JSONDecoder()).MediaContainer
+        let page = try await http.decode(ContainerResponse<MetadataContainer>.self, from: request).MediaContainer
         guard let total = page.totalSize ?? page.size else { throw MediaError.decoding(underlying: "no totalSize in count response") }
         return total
     }
 
     /// Pages through one listing.
     func pages(in library: Library, type: ItemType, filters: [URLQueryItem]) -> AsyncThrowingStream<[MediaItem], Error> {
+        let serverID = serverID
+        return paged("library \(library.id)", logger: Self.logger,
+                     request: { Endpoint.items(self, library: library, type: type, filters: filters, start: $0, size: $1) },
+                     transform: { { $0.item(serverID: serverID) } })
+    }
+
+    /// Pages through a listing; `request(start, size)` builds each page's request, and
+    /// `transform()` makes the mapping for one run (it may keep state across pages). Items that
+    /// don't decode are skipped and logged; paging advances by what the server returned, so they
+    /// can't cause a loop.
+    func paged<T: Sendable>(_ listing: String, logger: Logger,
+                            request: @escaping @Sendable (_ start: Int, _ size: Int) -> PlexRequest,
+                            transform: @escaping @Sendable () -> (MetadataDTO) -> T) -> AsyncThrowingStream<[T], Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    let map = transform()
                     var start = 0
                     while true {
-                        let request = Endpoint.items(self, library: library, type: type, filters: filters, start: start, size: pageSize)
-                        let page = try await http.decode(ContainerResponse<MetadataContainer>.self, from: request,
-                                                         using: JSONDecoder()).MediaContainer
+                        let page = try await http.decode(ContainerResponse<MetadataContainer>.self, from: request(start, pageSize)).MediaContainer
                         let raw = page.Metadata ?? []
-                        let items = raw.compactValues().map { $0.item(serverID: serverID) }
-                        if items.count < raw.count {
-                            Self.logger.error("Skipped \(raw.count - items.count) undecodable items in library \(library.id, privacy: .public)")
+                        let values = raw.compactValues().map(map)
+                        if values.count < raw.count {
+                            logger.error("Skipped \(raw.count - values.count) undecodable items in \(listing, privacy: .public)")
                         }
-                        if !items.isEmpty { continuation.yield(items) }
-                        // Advance by what the server returned, including any items we couldn't decode.
+                        if !values.isEmpty { continuation.yield(values) }
                         start += raw.count
-                        let finished = raw.isEmpty || (page.totalSize.map { start >= $0 } ?? (raw.count < pageSize))
-                        if finished { break }
+                        if raw.isEmpty || (page.totalSize.map { start >= $0 } ?? (raw.count < pageSize)) { break }
                     }
                     continuation.finish()
                 } catch {
@@ -128,23 +138,22 @@ struct PlexServerAPI: MediaServerBackend {
 
     private func item(_ id: ItemID, extras: Bool) async throws -> MediaItemDetail {
         let response = try await http.decode(ContainerResponse<MetadataContainer>.self,
-                                             from: Endpoint.metadata(self, ratingKey: id.key, extras: extras), using: JSONDecoder())
+                                             from: Endpoint.metadata(self, ratingKey: id.key, extras: extras))
         guard let dto = (response.MediaContainer.Metadata ?? []).compactValues().first else { throw MediaError.notFound }
         return dto.detail(serverID: serverID)
     }
 
     func children(of id: ItemID) async throws -> [MediaItem] {
         let container = try await http.decode(ContainerResponse<MetadataContainer>.self,
-                                              from: Endpoint.children(self, ratingKey: id.key), using: JSONDecoder()).MediaContainer
+                                              from: Endpoint.children(self, ratingKey: id.key)).MediaContainer
         let items = (container.Metadata ?? []).compactValues().map { $0.item(serverID: serverID) }
         // An artist's `children` leaves albums out: some artists get none (`size: 0`), others only
-        // some, although every one of those albums names them as its artist (verified 2026-11-30:
-        // 38 of 85 artists on the owner's server). The library's album listing, filtered by artist,
+        // some, although every one of those albums names them as its artist (verified:
+        // 38 of 85 artists on the test server). The library's album listing, filtered by artist,
         // has them all, so artists use that.
         if container.viewGroup?.value == "album", let section = container.librarySectionID?.value {
             let response = try await http.decode(ContainerResponse<MetadataContainer>.self,
-                                                 from: Endpoint.artistAlbums(self, section: section, artistKey: id.key),
-                                                 using: JSONDecoder())
+                                                 from: Endpoint.artistAlbums(self, section: section, artistKey: id.key))
             return (response.MediaContainer.Metadata ?? []).compactValues().map { $0.item(serverID: serverID) }
         }
         return items
@@ -181,7 +190,7 @@ struct PlexServerAPI: MediaServerBackend {
     }
 
     /// Plex refuses remote playback of personal media when neither the owner nor the viewer has the
-    /// required subscription. NOT VERIFIED (the owner has Plex Pass, so it can't be reproduced): we
+    /// required subscription. NOT VERIFIED (the test account has Plex Pass, so it can't be reproduced): we
     /// assume the refusal is HTTP 403 on a non-local connection. Local playback is never affected.
     /// A part key that is a whole web address rather than a path on the server.
     static func externalURL(_ key: String) -> URL? {
@@ -192,6 +201,15 @@ struct PlexServerAPI: MediaServerBackend {
     static func playbackError(_ error: MediaError, over kind: ServerConnection.Kind) -> MediaError {
         if error == .http(status: 403), kind != .local { return .remoteStreamingNotAllowed }
         return error
+    }
+
+    /// The part's file with the token and client identity as headers (byte ranges work with the
+    /// token in a header, verified), so the URL itself carries no credential.
+    func downloadSource(for part: MediaPart) async throws -> PlaybackSource {
+        // Online extras live on another host: never send the server's token there.
+        guard Self.externalURL(part.key) == nil else { throw MediaError.unsupported }
+        let request = Endpoint.request(self, part.key)
+        return PlaybackSource(url: request.url, headers: http.client.plexHeaders(token: token).filter { $0.key != "Accept" })
     }
 
     func subtitleURL(for stream: MediaStream) -> URL? {

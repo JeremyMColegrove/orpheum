@@ -7,10 +7,7 @@ import UIKit
 /// from the TVTopShelf extension).
 @main
 struct OrpheumTVApp: App {
-    @State private var model = AppModel.live(
-        deviceName: UIDevice.current.name,
-        version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    )
+    @State private var model = AppModel.live(deviceName: UIDevice.current.name)
 
     var body: some Scene {
         WindowGroup {

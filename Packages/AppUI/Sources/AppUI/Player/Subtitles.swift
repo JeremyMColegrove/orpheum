@@ -17,7 +17,7 @@ struct PlayerSubtitles: View {
         SubtitleLayers(content: SubtitleLayerView.Content(
             text: model.subtitleText, pictures: model.subtitlePictures, style: model.subtitleStyle,
             aspectRatio: model.videoAspectRatio, controlsVisible: controlsVisible,
-            lift: metrics.layout == .tv ? 300 : 130), onCanvas: model.setSubtitleCanvas)
+            lift: metrics.isTV ? 300 : 130), onCanvas: model.setSubtitleCanvas)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -59,7 +59,7 @@ struct SubtitleOverlay: View {
                 Spacer()
                 StyledSubtitleText(text: text, style: style, videoHeight: video.height)
                     .frame(maxWidth: video.width * 0.9)
-                    .padding(.bottom, controlsVisible ? max(margin, metrics.layout == .tv ? 300 : 130) : margin)
+                    .padding(.bottom, controlsVisible ? max(margin, metrics.isTV ? 300 : 130) : margin)
                     .animation(.easeOut(duration: 0.2), value: controlsVisible)
             }
             .frame(maxWidth: .infinity)
@@ -181,7 +181,7 @@ struct SubtitleImagesOverlay: View {
 /// Apple TV, iPhone, iPad: subtitles drawn on layers of one view that never changes. A line
 /// appearing or going as views made the focus system look again across the whole window, and an
 /// open menu (Subtitles, Audio) lost and found its focus with every line: it flickered 2 or 3
-/// times, then held until the next line (2026-12-01). Layers change their pictures without the
+/// times, then held until the next line. Layers change their pictures without the
 /// view tree, focus or accessibility hearing of it.
 struct SubtitleLayers: UIViewRepresentable {
     let content: SubtitleLayerView.Content

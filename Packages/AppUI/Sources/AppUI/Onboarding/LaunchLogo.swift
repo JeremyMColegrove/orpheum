@@ -48,7 +48,7 @@ struct LaunchLogoView: View {
     }
 
     private var markSize: CGFloat {
-        metrics.layout == .tv ? 160 : metrics.layout == .regular ? 96 : 84
+        metrics.isTV ? 160 : metrics.layout == .regular ? 96 : 84
     }
 
     var body: some View {

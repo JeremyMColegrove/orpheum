@@ -25,7 +25,7 @@ enum EngineSupport {
     // MARK: Engines
 
     /// Whether `engine` plays this file correctly with `audio` as the audio track.
-    /// The subtitle is deliberately not a parameter (owner decision, docs/decisions.md "M3").
+    /// The subtitle is deliberately not a parameter (docs/decisions.md, "Playback planning").
     static func canPlay(_ engine: EngineChoice, facts: MediaFacts, audio: MediaStream?, device: DeviceCapabilities) -> Bool {
         guard device.engines.contains(engine) else { return false }
         switch engine {
@@ -146,7 +146,7 @@ struct DolbyVisionFacts: Equatable {
 }
 
 /// Which subtitles each engine can show. The subtitle never chooses the engine: an engine that
-/// can't show a format simply doesn't offer it (owner decision, docs/decisions.md "M3").
+/// can't show a format simply doesn't offer it (docs/decisions.md, "Engines").
 public enum SubtitlePolicy {
     /// Sidecar formats the app parses (`SubtitleParser`).
     static let drawableSidecarFormats: Set<String> = ["srt", "subrip", "vtt", "webvtt"]

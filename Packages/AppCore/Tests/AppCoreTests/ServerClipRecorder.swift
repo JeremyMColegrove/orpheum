@@ -5,7 +5,7 @@ import PlexKit
 import Testing
 @testable import AppCore
 
-/// Cuts half a second from each of the owner's real files on the server, stream-copied (no
+/// Cuts half a second from each of real files on the test server on the server, stream-copied (no
 /// re-encode, so Dolby Vision RPUs, enhancement layers and in-band parameter sets survive), into
 /// `Fixtures/clips/` (git-ignored). PlaybackKit's `ServerClipTests` play them offline, offscreen.
 ///

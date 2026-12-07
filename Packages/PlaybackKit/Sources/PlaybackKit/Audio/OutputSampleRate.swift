@@ -7,7 +7,7 @@ import CoreAudio
 #endif
 
 /// Sets the audio output to the playing track's sample rate, so nothing on the way resamples it
-/// (owner, 2026-11-28: for video and music alike). The session asks for a rate when a decoded track
+/// (for video and music alike). The session asks for a rate when a decoded track
 /// starts (`match`) and gives it back when playback ends (`restore`).
 @MainActor
 public protocol OutputSampleRateControl: AnyObject {

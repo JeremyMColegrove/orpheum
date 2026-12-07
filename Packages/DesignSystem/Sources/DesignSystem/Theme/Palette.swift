@@ -2,7 +2,7 @@ import CoreImage
 import SwiftUI
 
 /// Every colour the app uses, in one place. Change a value here and every screen follows.
-/// Values from the approved M5.5 mockups (docs/decisions.md "M5.5").
+/// Values from the approved mockups.
 ///
 /// Screens never write `Color(red:…)` or `.orange`: they use these names (lint: scripts/lint-boundaries.sh).
 public enum Palette {
@@ -37,7 +37,7 @@ public enum Palette {
 
     // MARK: Accent and states
 
-    /// The one accent: focus on primary buttons, progress. Never on tabs (owner, 2026-11-30). #F2A516
+    /// The one accent: focus on primary buttons, progress. Never on tabs. #F2A516
     public static let accent = Color(hex: 0xF2A516)
     /// Text and icons on the accent. #1B1300
     public static let onAccent = Color(hex: 0x1B1300)
@@ -66,6 +66,8 @@ public enum Palette {
     ]
     /// Behind the picture in the player, and around it (letterboxing).
     public static let videoBackground = Color.black
+    /// The system's red, for destructive controls (a list's remove button).
+    public static let destructive = Color.red
     /// QR code modules (on a `text`-coloured card): the background colour.
     public static let qrModules = CIColor(red: 0x0B / 255, green: 0x0C / 255, blue: 0x0F / 255)
 
@@ -74,6 +76,9 @@ public enum Palette {
     public static func color(red: Double, green: Double, blue: Double) -> Color {
         Color(.sRGB, red: red, green: green, blue: blue, opacity: 1)
     }
+
+    /// A neutral grey for drawn objects (the record disc's vinyl and metal), 0 black to 1 white.
+    public static func grey(_ white: Double) -> Color { Color(white: white) }
 }
 
 public extension Color {

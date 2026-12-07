@@ -10,7 +10,9 @@ import PlexKit
 
 public extension AppModel {
     /// Builds the live model for an app target.
-    static func live(deviceName: String, version: String) -> AppModel {
+    /// `version` defaults to the app bundle's marketing version.
+    static func live(deviceName: String,
+                     version: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") -> AppModel {
         // Apple's diagnostics about this app (crashes, hangs), kept on the device for Share Diagnostics.
         MetricKitSubscriber.shared.start()
         let accounts = AccountStore(store: KeychainStore())
@@ -42,7 +44,8 @@ public extension AppModel {
                     ErrorReporter.shared.record(error, context: "App.openCache")
                     return nil
                 }
-            }
+            },
+            makeDownloads: DownloadManager.live(settings: settings)
         )
     }
 }

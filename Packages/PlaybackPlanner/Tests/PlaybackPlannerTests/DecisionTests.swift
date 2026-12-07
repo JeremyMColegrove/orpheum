@@ -3,7 +3,7 @@ import MediaCore
 import Testing
 @testable import PlaybackPlanner
 
-/// The owner's setup (Apple TV, Dolby Vision TV, 5.1 receiver) with the finished native engine:
+/// The reference setup (Apple TV, Dolby Vision TV, 5.1 receiver) with the finished native engine:
 /// these tests pin the target behaviour. `NativeFeatureTests` covers what's built today.
 private let tv = Environments.target
 
@@ -57,7 +57,7 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
         #expect(dv.video?.dolbyVision == .native(profile: 8))
         #expect(dv.video?.output == .dolbyVision)
 
-        let hdr10PlusTV = PlaybackPlanner.plan(facts, environment: Environments.all[3].environment)
+        let hdr10PlusTV = PlaybackPlanner.plan(facts, environment: Environments.hdr10PlusTV)
         #expect(hdr10PlusTV.video?.dolbyVision == .baseLayer)
         #expect(hdr10PlusTV.video?.output == .hdr10Plus)
         #expect(hdr10PlusTV.notes.contains(.dolbyVisionNotShown(.displayLacksDolbyVision, showing: .hdr10Plus)))
@@ -174,7 +174,7 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
 
     @Test func toneMappingIsNoted() {
         let facts = Make.facts("mkv", [Make.video("hevc", range: .hdr10, transfer: "smpte2084")])
-        let plan = PlaybackPlanner.plan(facts, environment: Environments.all[4].environment)
+        let plan = PlaybackPlanner.plan(facts, environment: Environments.sdrTV)
         #expect(plan.video?.output == .sdr)
         #expect(plan.video?.toneMapping == .system)
         #expect(plan.notes == [.toneMapped(from: .hdr10, to: .sdr)])
@@ -191,7 +191,7 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
         let facts = Make.facts("mkv", [Make.video("vc1"), Make.audio("a", "aac", channels: 2)])
         var hdr = facts
         hdr.streams[0].dynamicRange = .hdr10
-        let plan = PlaybackPlanner.plan(hdr, environment: Environments.all[7].environment)
+        let plan = PlaybackPlanner.plan(hdr, environment: Environments.macSDR)
         #expect(plan.engine == .mpv)
         #expect(plan.video?.toneMapping == .mpv)
         #expect(PlaybackPlanner.plan(facts, environment: tv).video?.toneMapping == nil)
@@ -215,12 +215,12 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
     @Test func passthroughNeedsTheRouteTheEngineAndThePreference() throws {
         let facts = try Make.canonical("detail-dv-p5-mkv")
         // Headphones: still handed over compressed; the system decodes it for them.
-        let airPods = PlaybackPlanner.plan(facts, environment: Environments.all[5].environment)
+        let airPods = PlaybackPlanner.plan(facts, environment: Environments.airPods)
         #expect(airPods.audio?.mode == .passthrough(.eac3))
         #expect(airPods.notes.contains(.atmosNotPassedThrough(codec: "eac3", .routeCannotPassthrough)))
         #expect(airPods.notes.contains(.downmixed(from: 6, to: 2)))
         // Spatial headphones keep Atmos.
-        let spatial = PlaybackPlanner.plan(facts, environment: with(Environments.all[5].environment) { $0.audio.rendersSpatialAudio = true })
+        let spatial = PlaybackPlanner.plan(facts, environment: with(Environments.airPods) { $0.audio.rendersSpatialAudio = true })
         #expect(spatial.audio?.mode == .passthrough(.eac3))
         #expect(!spatial.notes.contains { if case .atmosNotPassedThrough = $0 { true } else { false } })
 
@@ -344,7 +344,7 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
         #expect(plan.subtitles.renderer == .engine)
     }
 
-    // The M3 AVPlayer policy, unchanged.
+    // The AVPlayer subtitle policy.
     @Test(arguments: [("srt", true, true), ("vtt", true, true), ("ass", true, false), ("ssa", true, false), ("smi", true, false),
                       ("mov_text", false, true), ("eia_608", false, true), ("pgs", false, false), ("vobsub", false, false),
                       ("dvd_subtitle", false, false), ("ass", false, false), ("srt", false, false)])
@@ -394,8 +394,8 @@ private func p7(enhancementLayer: MediaFacts.EnhancementLayer? = nil) -> MediaFa
 
     @Test func notOnMacOrIPhone() throws {
         let facts = try Make.canonical("detail-dv-p5-mkv")
-        #expect(PlaybackPlanner.plan(facts, environment: Environments.all[6].environment).display == nil)
-        #expect(PlaybackPlanner.plan(facts, environment: Environments.all[8].environment).display == nil)
+        #expect(PlaybackPlanner.plan(facts, environment: Environments.macHDR).display == nil)
+        #expect(PlaybackPlanner.plan(facts, environment: Environments.iPhone).display == nil)
     }
 
     @Test func unknownFrameRateMatchesRangeOnly() {

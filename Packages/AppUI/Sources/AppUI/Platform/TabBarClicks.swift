@@ -5,10 +5,10 @@ import UIKit
 /// Apple TV: a click (the remote's Select) on the tab bar. On Apple TV moving focus onto a tab
 /// selects it, so a click is always on the tab that's showing, and SwiftUI's tab view doesn't
 /// report it. The shell uses it to return the tab to its first page, as choosing the tab that's
-/// showing again does on the other devices (owner, 2026-12-01).
+/// showing again does on the other devices.
 ///
 /// It watches Select on the whole window and asks, as the press goes down, whether focus is in the
-/// tab bar (owner, 2026-12-04: looking up the tab view's `UITabBar` to listen on didn't find it, so
+/// tab bar (looking up the tab view's `UITabBar` to listen on didn't find it, so
 /// clicking Home on a pushed page did nothing). It never claims the press: the tab bar and the page
 /// handle it as usual.
 struct TabBarClickObserver: UIViewRepresentable {
@@ -49,9 +49,9 @@ struct TabBarClickObserver: UIViewRepresentable {
         /// The focused item, or one of its focus parents, is the tab bar.
         ///
         /// Only views count: every page is inside the tab view's `UITabBarController`, so reaching
-        /// it (or any controller) before a tab bar view means focus is on the page (owner,
-        /// 2026-12-04: matching the controller by name sent a series' season tabs and a page's
-        /// menus back to the first page).
+        /// it (or any controller) before a tab bar view means focus is on the page
+        /// (matching the controller by name sent a series' season tabs and a page's menus back to
+        /// the first page).
         private static func focusIsInTabBar(of window: UIWindow) -> Bool {
             var environment: UIFocusEnvironment? = window.windowScene?.focusSystem?.focusedItem
             while let current = environment {

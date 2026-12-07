@@ -55,7 +55,7 @@ private struct ActionButtonBody: View {
             }
             .scaleEffect(scale)
             .opacity(isEnabled ? 1 : 0.45)
-            .shadow(color: .black.opacity(isFocused && metrics.layout == .tv ? 0.5 : 0), radius: 20, y: 10)
+            .shadow(color: .black.opacity(isFocused && metrics.isTV ? 0.5 : 0), radius: 20, y: 10)
             .animation(Motion.focus(reduced: reduceMotion), value: isFocused)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: metrics.buttonRadius))
@@ -70,7 +70,7 @@ private struct ActionButtonBody: View {
         switch kind {
         case .primary: highlighted ? Palette.accent : Palette.primaryFill
         case .accent: Palette.accent
-        case .secondary: highlighted && metrics.layout == .tv ? Palette.text.opacity(0.28) : Palette.glass
+        case .secondary: highlighted && metrics.isTV ? Palette.text.opacity(0.28) : Palette.glass
         }
     }
 
@@ -84,7 +84,7 @@ private struct ActionButtonBody: View {
 
     private var scale: CGFloat {
         if configuration.isPressed { return 0.97 }
-        return isFocused && metrics.layout == .tv && !reduceMotion ? 1.05 : 1
+        return isFocused && metrics.isTV && !reduceMotion ? 1.05 : 1
     }
 }
 
@@ -108,8 +108,8 @@ private struct ActionButton: ViewModifier {
     }
 }
 
-/// Primary and accent: glass tinted with the accent colour, see-through like the rest (owner,
-/// 2026-11-30: an opaque tint made it a flat yellow button); the label is the system's, which the
+/// Primary and accent: glass tinted with the accent colour, see-through like the rest (an
+/// opaque tint makes a flat yellow button); the label is the system's, which the
 /// glass keeps legible. Secondary: clear glass.
 @available(iOS 26, macOS 26, tvOS 26, *)
 private struct GlassAction: ViewModifier {
@@ -174,7 +174,7 @@ private struct ActionLabelStyle: LabelStyle {
 }
 
 public extension View {
-    /// The app's action buttons, in the system's Liquid Glass on OS 26 (owner, 2026-11-30): the
+    /// The app's action buttons, in the system's Liquid Glass on OS 26: the
     /// primary action (Play, Sign In) prominent glass in the accent colour, everything else
     /// (Shuffle, Go to Album, More Info) clear glass. Both come from the system's sizing, so a
     /// primary and a secondary side by side always match; hover, focus and pressing are the

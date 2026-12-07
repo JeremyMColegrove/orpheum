@@ -28,8 +28,8 @@ struct TracksMenu: View {
 /// beside it (as in the TV app), so the picture stays in view while choosing.
 ///
 /// The menus on Apple TV hold lists only, never a button: tvOS refreshes an open system menu
-/// that holds a button while a video plays, and it flickered with focus jumping (2026-12-01;
-/// Quality, a list only, never did). Subtitle timing and audio delay are plain buttons in the
+/// that holds a button while a video plays, and it flickered with focus jumping
+/// (Quality, a list only, never did). Subtitle timing and audio delay are plain buttons in the
 /// Info panel.
 struct SubtitlesMenu: View {
     let model: PlayerModel

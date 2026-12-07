@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import PlaybackKit
 
-/// The native engine on half-second clips cut from the owner's real Dolby Vision files (what the
+/// The native engine on half-second clips cut from real Dolby Vision files on the test server (what the
 /// generated fixtures can't make): profile 5 with parameter sets only in-band, 8.1 in an hev1
 /// MP4, profile 7 FEL converted to 8.1 or played as its base layer, TrueHD 7.1, and a demo with
 /// five audio tracks. Offline, muted, in an offscreen window.

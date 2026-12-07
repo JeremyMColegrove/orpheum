@@ -246,7 +246,7 @@ struct LegalTextScreen: View {
     var body: some View {
         let document = LegalDocument(page)
         let compact = metrics.layout == .compact
-        let isTV = metrics.layout == .tv
+        let isTV = metrics.isTV
         ScrollView {
             VStack(alignment: .leading, spacing: isTV ? 28 : 14) {
                 if compact {

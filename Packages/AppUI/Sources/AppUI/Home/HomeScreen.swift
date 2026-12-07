@@ -24,12 +24,12 @@ struct HomeScreen: View {
                 LazyVStack(alignment: .leading, spacing: metrics.rowSpacing) {
                     if !model.hasLoaded {
                         HomeSkeleton(heroHeight: metrics.layout == .compact ? heroHeight
-                                     : pageTopInset + metrics.pageHeaderTop + (metrics.layout == .tv ? 440 : 280))
+                                     : pageTopInset + metrics.pageHeaderTop + (metrics.isTV ? 440 : 280))
                     } else if !model.featured.isEmpty {
                         HeroCarousel(items: model.featured, height: heroHeight)
                     } else {
                         // No hero: the rows start below the top bar.
-                        Color.clear.frame(height: max(metrics.layout == .tv ? 140 : 80, pageTopInset + 12))
+                        Color.clear.frame(height: max(metrics.isTV ? 140 : 80, pageTopInset + 12))
                     }
                     ForEach(model.rows) { row in
                         HomeRow(row: row)
@@ -110,7 +110,7 @@ private struct HeroCarousel: View {
             VStack(alignment: .leading, spacing: metrics.bodySize * 0.7) {
                 TitleLogo(title: item.title,
                           logoURL: library.imageURL(item.logo, serverID: item.id.serverID, width: metrics.pixels(800), height: metrics.pixels(300)),
-                          maxHeight: metrics.layout == .tv ? 200 : metrics.layout == .regular ? 120 : 90)
+                          maxHeight: metrics.isTV ? 200 : metrics.layout == .regular ? 120 : 90)
                     .frame(maxWidth: metrics.layout == .compact ? 300 : metrics.heroTextWidth * 0.8, alignment: .leading)
                 MetadataLine(ItemText.metadataLine(item) + [ItemText.genres(item)].compactMap(\.self),
                              badges: ItemText.titleBadges(item))
@@ -139,15 +139,14 @@ private struct HeroCarousel: View {
             .padding(.bottom, metrics.rowSpacing * 0.5)
             // Measured at their own height, not the space offered: `tallest` sets the hero's
             // minHeight, so a measurement that follows the offer (a resizable logo, title text
-            // that scales to fit) feeds back into itself and re-lays out Home forever (the
-            // 2026-12-04 freeze after a sync brought in new featured titles).
+            // that scales to fit) feeds back into itself and re-lays out Home forever (a freeze).
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
                 // Write only when it grows: every write is a new transaction and layout pass.
                 if height > tallest + 0.5 { tallest = height }
             }
             // Wide: a fixed distance below the top bar, as on album and playlist pages, not a share
-            // of the screen (owner, 2026-12-01). iPhone: never under the top bar; the hero is a
+            // of the screen. iPhone: never under the top bar; the hero is a
             // share of the screen.
             .padding(.top, pageTopInset + (metrics.layout == .compact ? 0 : metrics.pageHeaderTop))
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,9 +264,10 @@ struct ResumeTile: View {
         Button { library.play(PlayRequest(item: item.id)) } label: {
             LandscapeCard(title: ItemText.tileTitle(item), caption: ItemText.tileCaption(item),
                           imageURL: library.imageURL(item.primaryImage ?? item.backdrop, serverID: item.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
-                          progress: ItemText.progress(item))
+                          progress: ItemText.progress(item), downloaded: library.downloadedIDs.contains(item.id))
         }
         .buttonStyle(TileButtonStyle())
+        .playableOffline(library.canPlay(item))
         .contextMenu {
             Button { openRoute(.item(item.id)) } label: { Label("Go to Page", systemImage: "info.circle") }
             if let show = item.grandparentID {

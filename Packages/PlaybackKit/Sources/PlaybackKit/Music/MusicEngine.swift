@@ -4,7 +4,7 @@ import Foundation
 import MediaCore
 import os
 
-/// Music playback (M9): gapless, lossless, any format FFmpeg reads. One audio renderer on one
+/// Music playback: gapless, lossless, any format FFmpeg reads. One audio renderer on one
 /// clock (`AVSampleBufferRenderSynchronizer`); `MusicPipeline` lays the tracks end to end on it.
 /// This side drives the clock (play, pause, buffering when the network falls behind), and watches
 /// it cross from one track's segment into the next (`trackStarted`).

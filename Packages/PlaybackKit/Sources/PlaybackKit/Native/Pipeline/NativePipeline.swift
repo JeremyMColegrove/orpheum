@@ -125,7 +125,7 @@ final class NativePipeline: @unchecked Sendable {
          clock: Clock? = nil, cacheURL: URL? = nil, headers: [String: String] = [:], styledASS: Bool = true,
          onEvent: @escaping @Sendable (Event) -> Void) {
         self.styledASS = styledASS
-        if let cacheURL, !cacheURL.isFileURL, NativePipeline.usesReadAhead {
+        if let cacheURL, !cacheURL.isFileURL {
             cache = try? ReadAheadCache(url: cacheURL, headers: headers, configuration: Self.cacheConfiguration())
         } else {
             cache = nil
@@ -143,8 +143,6 @@ final class NativePipeline: @unchecked Sendable {
                           styledASS: styledASS, cues: cues, ass: ass, videoFeed: videoFeed, audioFeed: audioFeed)
     }
 
-    /// Off only to compare against libavformat's own HTTP reading.
-    nonisolated(unsafe) static var usesReadAhead = true
     /// The cache's URLSession setup (tests serve files through a URLProtocol).
     nonisolated(unsafe) static var cacheConfiguration: @Sendable () -> URLSessionConfiguration = { .default }
 

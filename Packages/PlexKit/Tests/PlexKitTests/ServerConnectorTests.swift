@@ -108,7 +108,7 @@ import Testing
         }
     }
 
-    /// The owner's server advertises a dead local address; connecting must not wait out its timeout.
+    /// The test server advertises a dead local address; connecting must not wait out its timeout.
     @Test func deadLocalAddressDoesNotCostTheFullTimeout() async throws {
         let deadLocal = StubServer { _ in .hang }
         let remote = StubServer { _ in Self.identity() }

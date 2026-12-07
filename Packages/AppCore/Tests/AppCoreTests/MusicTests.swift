@@ -263,12 +263,7 @@ func song(_ number: Int, album: String = "a1", disc: Int = 1, server: String = "
 @MainActor
 @Suite struct MusicPlayerTests {
     func library(_ server: FakeLibraryServer, music: MusicBox) async throws -> LibraryModel {
-        let provider = FakeAccountProvider()
-        provider.serverList.withLock { $0 = .success([.fake("s1")]) }
-        provider.backends.withLock { $0["s1"] = server }
-        let library = LibraryModel(session: AccountSession(account: .sample, token: "t"), provider: provider,
-                                   store: try LibraryStore.inMemory(), settings: AppSettings(store: InMemorySettingsStore()),
-                                   playback: .fake(PlayerBox(), music: music))
+        let (library, _) = try LibraryModel.test(servers: [.fake("s1")], backends: [server], music: music)
         await library.start()
         return library
     }

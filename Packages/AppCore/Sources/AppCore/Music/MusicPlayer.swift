@@ -5,7 +5,7 @@ import Observation
 import os
 import PlaybackKit
 
-/// Music (M9): the queue, one music engine playing it gapless (`MusicOutput`), the server told
+/// Music: the queue, one music engine playing it gapless (`MusicOutput`), the server told
 /// where playback is, and the system's Now Playing. Lives as long as the library, independent of
 /// the video player: music keeps playing while you browse, and pauses when a video starts.
 ///
@@ -84,16 +84,20 @@ public final class MusicPlayer {
 
     /// Plays `items` (songs) from the one at `index`; shuffled, from a random one when `index` is nil.
     public func play(_ items: [MediaItem], startingAt index: Int? = 0, shuffled: Bool = false) {
-        let tracks = items.filter { $0.type == .track }
+        let all = items.filter { $0.type == .track }
+        let chosen: ItemID? = all.isEmpty ? nil : index.map { all[min(max(0, $0), all.count - 1)].id }
+        // Without their server only downloaded songs play: the rest stay out of the queue.
+        let tracks = all.filter { library?.canPlay($0) ?? true }
         guard !tracks.isEmpty else { return }
         reportStopped()
         let repeatMode = queue.repeatMode
-        queue = MusicQueue(tracks, startAt: index.map { min($0, tracks.count - 1) }, shuffled: shuffled)
+        let startIndex: Int? = index == nil ? nil : (chosen.flatMap { id in tracks.firstIndex(where: { $0.id == id }) } ?? 0)
+        queue = MusicQueue(tracks, startAt: startIndex, shuffled: shuffled)
         queue.repeatMode = repeatMode
         failed = []
         sources = [:]
         if let entry = queue.current { start(entry) }
-        // Starting music opens Now Playing, on every device (owner, 2026-11-30): it's the screen
+        // Starting music opens Now Playing, on every device: it's the screen
         // for music, made to be seen.
         showsNowPlaying = true
     }
@@ -402,7 +406,7 @@ public final class MusicPlayer {
         }
         do {
             guard let library else { return nil }
-            let backend = try await library.backend(for: entry.item.id.serverID)
+            let backend = try await library.playbackBackend(for: entry.item.id.serverID)
             var item = entry.item
             if item.media.first?.parts.first == nil { item = try await backend.item(item.id).item }
             guard let part = item.media.first?.parts.first else { throw MediaError.notFound }

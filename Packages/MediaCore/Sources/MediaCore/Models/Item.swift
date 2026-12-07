@@ -14,22 +14,11 @@ public struct ItemID: Hashable, Sendable, Codable, CustomStringConvertible {
     public var description: String { "\(serverID)/\(key)" }
 }
 
-public enum ItemType: Hashable, Sendable {
+public enum ItemType: OpenEnum {
     case movie, show, season, episode, artist, album, track
     case other(String)
 
-    public init(rawValue: String) {
-        switch rawValue {
-        case "movie": self = .movie
-        case "show": self = .show
-        case "season": self = .season
-        case "episode": self = .episode
-        case "artist": self = .artist
-        case "album": self = .album
-        case "track": self = .track
-        default: self = .other(rawValue)
-        }
-    }
+    public static let known: [Self] = [.movie, .show, .season, .episode, .artist, .album, .track]
 
     public var rawValue: String {
         switch self {
@@ -42,17 +31,6 @@ public enum ItemType: Hashable, Sendable {
         case .track: "track"
         case let .other(value): value
         }
-    }
-}
-
-extension ItemType: Codable {
-    public init(from decoder: Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }
 
@@ -238,18 +216,11 @@ public struct MediaItem: Sendable, Equatable, Identifiable, Codable {
 }
 
 public struct Marker: Sendable, Equatable, Codable {
-    public enum Kind: Hashable, Sendable {
+    public enum Kind: OpenEnum {
         case intro, credits, commercial
         case other(String)
 
-        public init(rawValue: String) {
-            switch rawValue {
-            case "intro": self = .intro
-            case "credits": self = .credits
-            case "commercial": self = .commercial
-            default: self = .other(rawValue)
-            }
-        }
+        public static let known: [Self] = [.intro, .credits, .commercial]
 
         public var rawValue: String {
             switch self {
@@ -272,17 +243,6 @@ public struct Marker: Sendable, Equatable, Codable {
         self.start = start
         self.end = end
         self.isFinal = isFinal
-    }
-}
-
-extension Marker.Kind: Codable {
-    public init(from decoder: Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }
 

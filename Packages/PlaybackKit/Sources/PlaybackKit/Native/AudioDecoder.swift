@@ -11,7 +11,7 @@ import MediaCore
 /// decoder produces is kept, in its order, at its sample rate (only the sample format changes, and
 /// 32-bit float holds 24-bit integer samples exactly), labelled with its speaker positions so the
 /// system can route it (HDMI LPCM to a receiver, an 8-channel interface), spatialise it (AirPods,
-/// MacBook speakers) or mix it down for the device (owner, 2026-11-30: the system knows the output,
+/// MacBook speakers) or mix it down for the device (the system knows the output,
 /// so it does the downmix, never the app). Standard layouts go by Core Audio's tag for them.
 /// Used only on the demux thread.
 final class AudioDecoder {
@@ -71,11 +71,8 @@ final class AudioDecoder {
     /// audio it has been given when the buffers are tiny: TrueHD decodes 40 samples (0.83 ms) at a
     /// time, and one buffer each played a blip and then silence on the Mac and Apple TV.
     ///
-    /// Measured 2026-11-30 (macOS 27, a standalone renderer + synchronizer fed a 48 kHz sine, no app
-    /// code; the feed always 77-164 ms ahead of the clock, so never short of data; heard by the owner,
-    /// stereo and 7.1, each size twice): 40 samples (0.83 ms) silent after a blip 4 of 4 times;
-    /// 80 (1.67 ms) one glitch in 4; 160 samples (3.33 ms) and up clean every time, through 1,536
-    /// (32 ms, AC3's frame). 20 ms is 6x the smallest size that was always clean.
+    /// Measured with a standalone renderer fed a sine: 40 samples was silent, 80 glitched, 160
+    /// (3.33 ms) and up were always clean. 20 ms is 6× that.
     private struct Pending {
         var samples: [Float]
         var start: TimeInterval

@@ -3,7 +3,7 @@ import MediaCore
 import Testing
 @testable import PlexKit
 
-/// HDR, Dolby Vision, Atmos and marker data from real files on the owner's server.
+/// HDR, Dolby Vision, Atmos and marker data from real files on the test server.
 @Suite struct MediaFormatFixtureTests {
     func detail(_ name: String) throws -> MediaItemDetail {
         let response = try JSONDecoder().decode(ContainerResponse<MetadataContainer>.self,
@@ -75,7 +75,7 @@ import Testing
         #expect(markers.contains { $0.kind == .credits && $0.isFinal })
     }
 
-    /// No named chapters exist on the owner's server; this pins the mapping from Plex's `tag`.
+    /// No named chapters exist on the test server; this pins the mapping from Plex's `tag`.
     @Test func chapterNameComesFromTag() throws {
         let json = #"{"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"movie","Chapter":[{"index":1,"tag":"Opening","startTimeOffset":0,"endTimeOffset":700},{"index":2,"tag":"","startTimeOffset":700,"endTimeOffset":1400}]}]}}"#
         let response = try JSONDecoder().decode(ContainerResponse<MetadataContainer>.self, from: Data(json.utf8))
@@ -120,5 +120,18 @@ import Testing
         #expect(source.url.absoluteString == "\(server.baseURL.absoluteString)/library/parts/1/2/file.mkv?X-Plex-Token=server-token")
         #expect(source.headers.isEmpty)
         #expect(server.requests.first?.value(forHTTPHeaderField: "Range") == "bytes=0-0")
+    }
+
+    @Test func downloadSourceCarriesTheTokenInAHeaderOnly() async throws {
+        let source = try await PlexServerAPI.stub().downloadSource(for: MediaPart(id: "1", key: "/library/parts/1/2/file.mkv"))
+        #expect(source.url.absoluteString == "https://pms.test:32400/library/parts/1/2/file.mkv")
+        #expect(source.headers["X-Plex-Token"] == "server-token")
+        #expect(source.headers["X-Plex-Client-Identifier"] == PlexFixtures.client.clientIdentifier)
+    }
+
+    @Test func onlineExtrasAreNotDownloaded() async {
+        await #expect(throws: MediaError.unsupported) {
+            try await PlexServerAPI.stub().downloadSource(for: MediaPart(id: "1", key: "https://cdn.test/trailer.mp4"))
+        }
     }
 }
