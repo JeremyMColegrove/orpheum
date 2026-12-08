@@ -15,6 +15,7 @@ high-quality experience without compromise. Plex is first; more servers are comi
 - **Its own engine.** VideoToolbox decoding and PGS, VobSub and ASS subtitles, with AVPlayer and libmpv as fallbacks.
 - **Music.** A separate Listen mode with gapless, lossless playback, a queue, Plex playlists and a full-screen Now Playing.
 - **Native everywhere.** tvOS focus, Liquid Glass, Siri Remote scrubbing and Top Shelf on Apple TV; trackpad swipe-back on Mac.
+- **Downloads.** Take movies, shows and music with you on iPhone and Mac: the original file, or a smaller copy converted by your server, played offline.
 - **Fast and simple.** A local library cache, offline search, one sign-in and every server merged into one library.
 - **The details.** Skip intro and credits, remembered audio and subtitles, scrubbing thumbnails, Plex Home users and synced watch progress.
 
@@ -29,6 +30,9 @@ high-quality experience without compromise. Plex is first; more servers are comi
 | M7 | Netflix-style home: genre and decade rows, collections, "Because you watched" | ✅ Done |
 | M8 | Search improvements | ✅ Done |
 | M9 | Music: Watch and Listen modes, gapless playback, artists, albums, playlists, Now Playing | ✅ Done |
+| M9.5 | Release prep: new name and icon, privacy policy, error codes and diagnostic reports, App Store screenshots | ✅ Done |
+| M9.6 | Downloads on iPhone and Mac: original files or server conversions at a lower quality, music Space Saver, offline playback | ✅ Done |
+| M9.7 | Publishing to the App Store: App Review and release | 🚧 In progress |
 | M10 | iCloud settings sync, iPad layouts | ⏳ Not yet completed |
 | Later | More servers (e.g. Jellyfin) | ⏳ Not yet completed |
 
