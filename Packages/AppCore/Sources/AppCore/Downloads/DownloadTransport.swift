@@ -36,8 +36,9 @@ struct TransferRequest: Sendable, Equatable {
 
 /// What a transport reports, on its `events` stream.
 enum TransferEvent: Sendable, Equatable {
-    /// Bytes received so far by this request.
-    case progress(downloadID: String, offset: Int64, received: Int64)
+    /// Bytes received so far by this request. `total`: the whole file's length, when the answer's
+    /// headers say (a converted file's length is known only from them).
+    case progress(downloadID: String, offset: Int64, received: Int64, total: Int64?)
     /// The bytes asked for, in a file the receiver now owns (and must delete). `total` is the whole
     /// file's length when the server said. `ignoredRange`: the server sent the whole file (200)
     /// instead of the range asked for.

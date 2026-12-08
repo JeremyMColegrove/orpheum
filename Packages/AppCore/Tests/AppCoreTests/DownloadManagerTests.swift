@@ -58,9 +58,16 @@ final class FakeTransport: DownloadTransport, @unchecked Sendable {
         let end = whole ? file.count : min(file.count, start + Int(request.length ?? Int64(file.count)))
         let piece = folder.appendingPathComponent(UUID().uuidString)
         try? file.subdata(in: start..<end).write(to: piece)
-        continuation.yield(.progress(downloadID: request.downloadID, offset: request.offset, received: Int64(end - start)))
+        continuation.yield(.progress(downloadID: request.downloadID, offset: request.offset, received: Int64(end - start),
+                                     total: Int64(file.count)))
         continuation.yield(.finished(downloadID: request.downloadID, offset: request.offset, file: piece,
                                      total: Int64(file.count), ignoredRange: whole && request.offset > 0))
+    }
+
+    /// Reports `received` bytes of the request in flight, without finishing it.
+    func report(received: Int64, total: Int64?, _ request: TransferRequest? = nil) {
+        guard let request = request ?? last else { return }
+        continuation.yield(.progress(downloadID: request.downloadID, offset: request.offset, received: received, total: total))
     }
 
     func fail(_ failure: TransferFailure, _ request: TransferRequest? = nil) {

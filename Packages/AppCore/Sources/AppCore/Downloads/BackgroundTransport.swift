@@ -93,7 +93,9 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let name = downloadTask.taskDescription.flatMap(TransferRequest.parse) else { return }
-        continuation.yield(.progress(downloadID: name.downloadID, offset: name.offset, received: totalBytesWritten))
+        let response = downloadTask.response as? HTTPURLResponse
+        let total = response.flatMap { (200..<300).contains($0.statusCode) ? $0.totalFileLength : nil }
+        continuation.yield(.progress(downloadID: name.downloadID, offset: name.offset, received: totalBytesWritten, total: total))
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

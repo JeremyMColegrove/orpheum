@@ -210,11 +210,16 @@ extension DownloadManager {
 
     func handle(_ event: TransferEvent) async {
         switch event {
-        case let .progress(id, offset, received):
+        case let .progress(id, offset, received, total):
+            guard inFlight.contains(id), self[id]?.bytesWritten == offset else { return }
+            // Learnt from the first answer, not when its piece ends: a converted file may be one
+            // piece, and its progress would show nothing until it was done.
+            if let total, total > 0, self[id]?.bytesExpected != total {
+                update(id) { $0.bytesExpected = total }
+            }
             // The system reports every few kilobytes: the screen needs a change every megabyte or so.
             let shown = receivedBytes[id] ?? 0
             guard received < shown || received - shown >= 1 << 20 else { return }
-            guard inFlight.contains(id), self[id]?.bytesWritten == offset else { return }
             receivedBytes[id] = received
         case let .finished(id, offset, file, total, ignoredRange):
             await finished(id, offset: offset, file: file, total: total, ignoredRange: ignoredRange)

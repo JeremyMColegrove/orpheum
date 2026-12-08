@@ -69,6 +69,25 @@ import Testing
         #expect(manager.record(for: alien.id)?.conversionID == nil)
     }
 
+    /// A converted file's length isn't known before its transfer: the first answer says it, so
+    /// the progress shows from the start rather than once the whole piece is in.
+    @Test func theConvertedFilesLengthComesWithTheFirstAnswer() async throws {
+        let transport = FakeTransport(file: file)
+        let manager = try manager(transport)
+        await manager.start()
+        manager.download([alien], quality: Self.hd)
+        #expect(await eventually { server.state.withLock { $0.conversionRequests.count } == 1 })
+        server.setConversion("c1", .ready)
+        #expect(await eventually { !transport.started.isEmpty })
+        let record = try #require(manager.record(for: alien.id))
+        #expect(record.bytesExpected == nil)
+
+        transport.report(received: 2 << 20, total: 4 << 20)
+        #expect(await eventually { manager.record(for: alien.id)?.bytesExpected == 4 << 20 })
+        let downloading = try #require(manager.record(for: alien.id))
+        #expect(DownloadText.status(downloading, bytesKept: manager.bytesKept(downloading)).hasPrefix("Downloading 50%"))
+    }
+
     @Test func aTitleAlreadyAtTheChosenBitrateDownloadsTheOriginal() async throws {
         var small = alien
         small.media[0].bitrate = 3000
