@@ -100,6 +100,9 @@ Dependency direction is enforced by the manifests; the rest by `scripts/lint-bou
   incremental from the latest *server* timestamp seen (`updatedAt`, `lastPlayedAt`), so device
   clock skew can't lose changes. A count mismatch afterwards triggers a full listing. Two syncs of
   one server share a run; a failed sync leaves the previous state.
+- **Only real changes count.** The incremental filter is inclusive, so every listing repeats the
+  newest items; an item whose payload and watch columns are unchanged isn't written or counted.
+  A sync that changed nothing doesn't refresh the screens (which would close an open menu).
 - **Sync never blocks the UI:** at connect, on foreground after 5 min, every 15 min, and Sync Now
   (a full re-list). After playback the cache gets the new watch state at once (≥ 90 % = watched),
   then that server syncs 3 s later. Opening a title page refetches it.
@@ -252,11 +255,14 @@ Details in docs/playback-architecture.md.
 - **Music: one setting, Original or Space Saver.** Space Saver converts lossless songs (FLAC,
   ALAC, WAV, AIFF) to AAC 256 kbps; songs already in a lossy format download as they are. No
   question per download.
-- **Video: asked per download, not a setting.** Each title's choices differ, so Download is a
-  menu listing Original and the lower steps for that file (`StreamQuality.choices(forFileBitrate:)`),
+- **Video: asked per download, not a setting.** Each title's choices differ, so Download opens a
+  popup listing Original and the lower steps for that file (`StreamQuality.choices(forFileBitrate:)`),
   each with its estimated size (the original's from its file, a lower step's from bitrate × length).
-  The More menu and context menus offer the same list as a submenu. Not `confirmationDialog`: on
-  the Mac it shows only three actions, and a choice past the third does nothing.
+  The More menu, the Download menu's Change Quality and context menus open the same popup. One
+  sheet on every device, hosted by the shell (`downloadQualityDialogHost`) so a menu item can open
+  it. Not a submenu: a submenu inside a menu redraws and loses focus (iOS and macOS). Not
+  `confirmationDialog`: on the Mac it shows only three actions, and a choice past the third does
+  nothing.
   A show or season asks once for all its episodes, with sizes per hour; an episode already at or
   below the chosen bitrate downloads as the original (`DownloadQuality.effective`), decided once
   its details are read.
@@ -333,7 +339,8 @@ Details in docs/playback-architecture.md.
 - **Without its server, only downloads play:** once a server's connection has failed
   (`.unavailable`, not while it's still connecting), its titles that aren't downloaded are dimmed
   (`Theme.unavailableOpacity`) and turned off in episode lists, Continue Watching and song lists;
-  browse posters are dimmed but still open their page. Starting music leaves those songs out of the
+  browse posters are dimmed but still open their page. Play on a title's page and Home's hero is
+  disabled for the same titles (and the trailer with the server). Starting music leaves those songs out of the
   queue, starting at the first that can play when the one chosen can't.
 - **Artwork is kept with the download** (`Downloads/Artwork/`, one file per image shared by
   every title showing it): poster/still/cover, show poster or album cover, backdrop and logo, at
@@ -364,12 +371,18 @@ Details in docs/playback-architecture.md.
   own checkmark page (the system picker came up blank when pushed).
 - **Mac list rows are buttons** (`RouteLink(isRow: true)`): `NavigationLink` rows stay selected.
 - **Focus moves by position** on Apple TV; a chosen tab keeps focus.
+- **Context menus on cards lift a still copy** (`stillPreviewMenu`): iOS shows it mid-screen with
+  the menu below. With the system's own preview the menu can open near the top edge, where iOS
+  holds touches for the status bar, and a tap on its first item was dropped. Tiles have no press
+  effect of their own; the menu animates the lift.
 - **Back takes one step** (layer, then controls, then the player); two quick Backs leave.
 - **Player redraws are kept small:** the scrub position, subtitles and times are their own
   observable views; the shell goes to opacity 0 behind the player; no offscreen-pass effects
   (shadows) on anything on screen during playback.
 - **The player never hangs:** Back cancels the load, and a watchdog takes the player down after
   12 s whatever is pending. Failed track/quality changes show an alert with Try Again.
+- **The iPhone player is landscape only** (`landscapeOnPhone`, `OrientationLock`): it turns the
+  screen on opening and turns it back to portrait on closing. iPad keeps every orientation (it may share the screen).
 
 ## Testing
 

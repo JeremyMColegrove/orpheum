@@ -6,7 +6,12 @@ import MediaCore
 /// people, collections) are cached for the transaction, since a page of items shares most of them.
 struct ItemWriter {
     let db: Database
-    private let encoder = JSONEncoder()
+    /// Sorted keys: the same item always encodes to the same bytes, so an unchanged one is seen.
+    private let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return encoder
+    }()
     private var genreIDs: [String: Int64] = [:]
     private var personIDs: [String: Int64] = [:]
     private var collectionIDs: [String: Int64] = [:]
@@ -15,10 +20,24 @@ struct ItemWriter {
         self.db = db
     }
 
-    /// Inserts or updates `item` (matched on server and key) and returns its row ID.
+    /// Inserts or updates `item` (matched on server and key), unless the cache already holds it as
+    /// it is. Returns whether it wrote: an incremental listing repeats the items at its inclusive
+    /// boundary, and counting those as changes would refresh every screen after every sync.
     @discardableResult
-    mutating func upsert(_ item: MediaItem, libraryID: Int64) throws -> Int64 {
+    mutating func upsert(_ item: MediaItem, libraryID: Int64) throws -> Bool {
         let payload = try encoder.encode(item)
+        // The watch columns too: `updateWatchState` changes them without the payload.
+        let unchanged = try Bool.fetchOne(db.cachedStatement(sql: """
+            SELECT 1 FROM item WHERE serverID = ? AND key = ? AND libraryID = ? AND payload = ?
+                AND playCount IS ? AND resumePosition IS ? AND lastPlayedAt IS ?
+            """), arguments: [item.id.serverID, item.id.key, libraryID, payload,
+                               item.playCount, item.resumePosition, item.lastPlayedAt]) ?? false
+        if unchanged { return false }
+        try write(item, libraryID: libraryID, payload: payload)
+        return true
+    }
+
+    private mutating func write(_ item: MediaItem, libraryID: Int64, payload: Data) throws {
         let id = try Int64.fetchOne(db.cachedStatement(sql: """
             INSERT INTO item (serverID, key, libraryID, type, title, sortKey, year, releaseDate, duration, addedAt,
                               updatedAt, criticRating, audienceRating, contentRating, playCount, resumePosition,
@@ -89,13 +108,12 @@ struct ItemWriter {
                 .execute(arguments: [id, externalID.provider.rawValue, externalID.value])
         }
 
-        guard SearchText.indexedTypes.contains(item.type) else { return id }
+        guard SearchText.indexedTypes.contains(item.type) else { return }
         let people = (item.cast.flatMap { [$0.name, $0.role].compactMap(\.self) } + item.directors + item.writers)
             .joined(separator: "\n")
         try db.cachedStatement(sql: "INSERT INTO itemSearch (rowid, title, originalTitle, people, summary) VALUES (?, ?, ?, ?, ?)")
             .execute(arguments: [id, SearchText.fold(item.title), SearchText.fold(item.originalTitle ?? ""),
                                  SearchText.fold(people), SearchText.fold(item.summary ?? "")])
-        return id
     }
 
     private mutating func genreID(_ name: String) throws -> Int64 {

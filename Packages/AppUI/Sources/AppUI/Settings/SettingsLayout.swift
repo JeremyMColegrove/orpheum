@@ -11,6 +11,11 @@ enum SettingsSide {
     case profile(name: String, imageURL: URL?, stats: WatchStats?)
 }
 
+/// Below this page width the side hides: the list needs about half of it to read well. Outside the
+/// generic view so the geometry closure, which must be `Sendable`, captures neither its type
+/// parameters nor main-actor state.
+private let settingsNarrowWidth: CGFloat = 820
+
 /// A settings page. Wide (Apple TV, Mac): the title centred at the top, the symbol or preview on the
 /// left and the list on the right, both centred vertically. A narrow window (Mac, iPad): the side
 /// hides and the list takes the whole width, the profile's picture and stats heading it. Compact
@@ -34,9 +39,6 @@ struct SettingsPage<Content: View, Top: View>: View {
     /// Too narrow for the side and the list together.
     @State private var isNarrow = false
 
-    /// Below this page width the side hides: the list needs about half of it to read well.
-    private static var narrowWidth: CGFloat { 820 }
-
     var body: some View {
         Group {
             if metrics.layout == .compact {
@@ -47,7 +49,7 @@ struct SettingsPage<Content: View, Top: View>: View {
                 sideBySide
             }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < Self.narrowWidth } action: { isNarrow = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < settingsNarrowWidth } action: { isNarrow = $0 }
         .background { PosterWallBackground() }
         .systemBackButton()
         .overlay(alignment: .top) {

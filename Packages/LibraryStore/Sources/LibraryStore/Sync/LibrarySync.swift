@@ -83,8 +83,7 @@ public actor LibrarySync {
         if !options.forceFull, !fullDue, let since = state?.highWaterMark {
             let serverCount = try await backend.itemCount(in: library, type: type)
             for try await page in backend.items(in: library, type: type, updatedSince: since) {
-                try await store.upsert(page, in: library)
-                entry.upserted += page.count
+                entry.upserted += try await store.upsert(page, in: library)
                 mark = latestChange(page, after: mark)
             }
             if try await store.itemCount(in: library, type: type) == serverCount {
@@ -97,8 +96,7 @@ public actor LibrarySync {
         entry.mode = .full
         var seen = Set<String>()
         for try await page in backend.items(in: library, type: type, updatedSince: nil) {
-            try await store.upsert(page, in: library)
-            entry.upserted += page.count
+            entry.upserted += try await store.upsert(page, in: library)
             seen.formUnion(page.map(\.id.key))
             mark = latestChange(page, after: mark)
         }

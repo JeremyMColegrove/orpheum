@@ -51,10 +51,30 @@ import Testing
         let report = try await sync.sync(backend)
         let movies = try #require(report.entries.first)
         #expect(movies.mode == .incremental)
-        #expect(movies.upserted == 4, "the two changes, plus the two unchanged items at the inclusive boundary")
+        #expect(movies.upserted == 2, "the two changes; the unchanged items at the inclusive boundary don't count")
         #expect(backend.listings.last { $0.type == .movie }?.since == Make.date(1_000), "since the first sync's latest change")
         #expect(try await store.item(ItemID(serverID: serverA, key: "1"))?.title == "Heat (Director's Cut)")
         #expect(try await all().contains("4"))
+    }
+
+    /// The listing repeats the items at its inclusive boundary: a sync that changed nothing says so,
+    /// or every sync would refresh every screen (and close any open menu).
+    @Test func aSyncWithNoChangesReportsNone() async throws {
+        _ = try await sync.sync(backend)
+        clock.advance(60)
+        let report = try await sync.sync(backend)
+        #expect(report.entries.allSatisfy { $0.mode == .incremental && $0.upserted == 0 && $0.deleted == 0 })
+    }
+
+    /// Watch state saved here (from playing) is put back to the server's by the next listing.
+    @Test func theServersWatchStateReplacesALocalOne() async throws {
+        _ = try await sync.sync(backend)
+        let id = ItemID(serverID: serverA, key: "2")
+        try await store.updateWatchState(id, playCount: 1, resumePosition: 30, lastPlayedAt: Make.date(900))
+        clock.advance(60)
+        _ = try await sync.sync(backend, options: LibrarySync.Options(forceFull: true))
+        #expect(try await store.item(id)?.playCount == nil)
+        #expect(try await store.item(id)?.resumePosition == nil)
     }
 
     /// The high-water mark comes from the server's own timestamps, never the device clock.

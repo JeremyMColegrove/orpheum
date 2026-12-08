@@ -61,4 +61,15 @@ import Testing
         #expect(DownloadText.summary(summary) == "Downloading 25%")
         #expect(DownloadText.summary(DownloadSummary(total: 1, completed: 1)) == "Downloaded")
     }
+
+    @Test func aNarrowDownloadButtonShowsOnlyThePercentage() {
+        var summary = DownloadSummary(total: 2, inProgress: 2, converting: 2, conversion: 0.4)
+        #expect(DownloadText.shortSummary(summary) == "40%")
+        summary.converting = 1
+        summary.fraction = 0.25
+        #expect(DownloadText.shortSummary(summary) == "25%")
+        #expect(DownloadText.shortSummary(DownloadSummary(total: 1, completed: 1)) == nil)
+        #expect(DownloadText.shortSummary(DownloadSummary(total: 1, paused: 1)) == nil)
+        #expect(DownloadText.shortSummary(DownloadSummary(failedIDs: ["a"])) == nil)
+    }
 }

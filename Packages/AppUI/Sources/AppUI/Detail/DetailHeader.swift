@@ -170,42 +170,53 @@ struct SummaryText: View {
     private var truncates: Bool { expanded || fullHeight > clippedHeight + 1 }
 }
 
+/// Play and the title's other actions: one row everywhere (on iPhone, Play takes the room left and
+/// its watch progress sits under it).
+///
+/// The row watches downloads only as `DownloadState`, copied in by `DownloadStateReader`: the
+/// download list changes with every megabyte of any download, and rebuilding the row that often
+/// closed the open ⋯ menu's submenus and moved focus.
 private struct DetailActions: View {
     let model: ItemDetailModel
     let item: MediaItem
+    @State private var download = DownloadState.unavailable
     @Environment(LibraryModel.self) private var library
     @Environment(\.metrics) private var metrics
 
     var body: some View {
         let compact = metrics.layout == .compact
-        VStack(alignment: .leading, spacing: metrics.cardSpacing * 0.6) {
+        HStack(alignment: .top, spacing: metrics.cardSpacing * 0.5) {
             if let target = model.playTarget {
-                Button { model.play() } label: { Label(model.playButtonTitle, systemImage: "play.fill") }
-                    .actionButton(.primary, fillsWidth: compact)
-                    .defaultAction()
-                    .frame(maxWidth: compact ? .infinity : nil)
-                    .overlay(alignment: .bottom) {
-                        if compact, let progress = ItemText.progress(target) {
-                            WatchProgressBar(progress).offset(y: 10)
-                        }
+                VStack(spacing: 6) {
+                    Button { model.play() } label: { Label(model.playButtonTitle, systemImage: "play.fill") }
+                        .actionButton(.primary, fillsWidth: compact)
+                        .defaultAction()
+                        // Offline, only a downloaded copy plays; the tiles below are dimmed to match.
+                        .disabled(!library.canPlay(target))
+                    if compact, let progress = ItemText.progress(target) {
+                        WatchProgressBar(progress)
                     }
-                    .modifier(PrimaryRowLayout(compact: compact, secondary: { secondaryButtons(target: target) }))
-            } else {
-                HStack(spacing: metrics.cardSpacing * 0.5) { secondaryButtons(target: nil) }
+                }
+                .frame(maxWidth: compact ? .infinity : nil)
             }
+            secondaryButtons(target: model.playTarget, compact: compact)
         }
         .focusGroup()
+        .background { DownloadStateReader(item: item, state: $download) }
     }
 
     /// Trailer beside Play; everything else under ⋯, so the row stays short. A download that has
     /// started keeps its own button: its progress is worth seeing at a glance.
     @ViewBuilder
-    private func secondaryButtons(target: MediaItem?) -> some View {
+    private func secondaryButtons(target: MediaItem?, compact: Bool) -> some View {
         if let trailer = model.trailer {
-            Button { library.play(PlayRequest(extra: trailer)) } label: { Label("Trailer", systemImage: "film") }
-                .actionButton(.secondary)
+            Button { library.play(PlayRequest(extra: trailer)) } label: {
+                if compact { GlassIcon("Trailer", systemImage: "film") } else { Label("Trailer", systemImage: "film") }
+            }
+            .modifier(TrailerButtonStyle(round: compact))
+            .disabled(library.isUnreachable(item.id.serverID))
         }
-        if library.downloads != nil, !library.downloadSummary(for: item).isEmpty || library.downloadSummary(for: item).hasOnlyFailures {
+        if download.showsButton {
             DownloadButton(item: item)
         }
         if hasMoreActions(target: target) {
@@ -225,18 +236,15 @@ private struct DetailActions: View {
 
     private var tracksWatched: Bool { [.movie, .episode, .show, .season].contains(item.type) }
 
-    private var canStartDownload: Bool {
-        library.downloads != nil && DownloadButton.isDownloadable(item) && library.downloadSummary(for: item).isEmpty
-    }
-
     private func hasMoreActions(target: MediaItem?) -> Bool {
-        canStartOver(target) || tracksWatched || model.sources.count > 1 || canStartDownload
+        canStartOver(target) || tracksWatched || model.sources.count > 1 || download.canStart
     }
 
     @ViewBuilder
     private func moreActions(target: MediaItem?) -> some View {
         if canStartOver(target) {
             Button { model.play(fromStart: true) } label: { Label("Play from the Start", systemImage: "backward.end.fill") }
+                .disabled(target.map { !library.canPlay($0) } ?? true)
         }
         if tracksWatched {
             let watched = ItemText.isWatched(item)
@@ -247,34 +255,54 @@ private struct DetailActions: View {
         if model.sources.count > 1 {
             VersionMenu(model: model)
         }
-        if canStartDownload {
-            // Video: a submenu of qualities; music: one item (the Space Saver setting decides).
-            DownloadMenuItems(item: item)
+        if download.canStart {
+            // Video asks for the quality in a popup; music follows the Space Saver setting.
+            // Not `DownloadMenuItems`: it reads the download list, which would rebuild the open menu.
+            DownloadStartItems(item: item, title: "Download")
         }
     }
 }
 
-/// Play on its own row on iPhone with the others under it; one row elsewhere.
-private struct PrimaryRowLayout<Secondary: View>: ViewModifier {
-    let compact: Bool
-    @ViewBuilder let secondary: () -> Secondary
-    @Environment(\.metrics) private var metrics
+/// Where a title stands with downloads, as far as its action row cares.
+private enum DownloadState: Equatable {
+    /// Downloads aren't offered here (Apple TV), or not for this kind of title.
+    case unavailable
+    case notStarted
+    /// Under way, paused or kept: its own button shows the progress.
+    case started
+    /// Only failed attempts: the button says so, and ⋯ can start it again.
+    case failed
+
+    var showsButton: Bool { self == .started || self == .failed }
+    var canStart: Bool { self == .notStarted || self == .failed }
+}
+
+/// Reads the download list for `DetailActions` and passes on only changes of `DownloadState`.
+private struct DownloadStateReader: View {
+    let item: MediaItem
+    @Binding var state: DownloadState
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: current, initial: true) { state = current }
+    }
+
+    private var current: DownloadState {
+        guard library.downloads != nil, DownloadButton.isDownloadable(item) else { return .unavailable }
+        let summary = library.downloadSummary(for: item)
+        if summary.hasOnlyFailures { return .failed }
+        return summary.isEmpty ? .notStarted : .started
+    }
+}
+
+/// Trailer: a round icon on iPhone, where the row is narrow; a labelled button elsewhere.
+private struct TrailerButtonStyle: ViewModifier {
+    let round: Bool
 
     func body(content: Content) -> some View {
-        if compact {
-            VStack(alignment: .leading, spacing: metrics.cardSpacing) {
-                content
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: metrics.cardSpacing * 0.6) { secondary() }
-                }
-                .padding(.top, 6)
-            }
-        } else {
-            HStack(spacing: metrics.cardSpacing * 0.5) {
-                content
-                secondary()
-            }
-        }
+        if round { content.glassIconButton() } else { content.actionButton(.secondary) }
     }
 }
 

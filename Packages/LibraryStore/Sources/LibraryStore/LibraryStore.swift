@@ -299,11 +299,17 @@ public final class LibraryStore: Sendable {
         return id
     }
 
-    func upsert(_ items: [MediaItem], in library: Library) async throws {
+    /// Saves `items`; returns how many were new or changed.
+    @discardableResult
+    func upsert(_ items: [MediaItem], in library: Library) async throws -> Int {
         try await writer.write { db in
             let libraryID = try self.libraryRowID(db, library)
             var writer = ItemWriter(db)
-            for item in items { try writer.upsert(item, libraryID: libraryID) }
+            var changed = 0
+            for item in items {
+                if try writer.upsert(item, libraryID: libraryID) { changed += 1 }
+            }
+            return changed
         }
     }
 

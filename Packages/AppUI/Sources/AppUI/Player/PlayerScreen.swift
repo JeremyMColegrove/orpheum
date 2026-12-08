@@ -195,6 +195,7 @@ struct PlayerScreen: View {
         // hides it, since it would bring the tabs back.
         #endif
         #if os(iOS)
+        .landscapeOnPhone()
         .statusBarHidden(!controls.isShown)
         .persistentSystemOverlays(controls.isShown ? .automatic : .hidden)
         #endif
@@ -542,7 +543,9 @@ struct PlayerScreen: View {
             case "s": model.cycleSubtitles()
             case "a": model.cycleAudio()
             case "f": PlatformActions.toggleFullScreen()
+            #if DEBUG
             case "i": model.showsStats.toggle()
+            #endif
             case "d": saveDiagnostics()
             default: return .ignored
             }

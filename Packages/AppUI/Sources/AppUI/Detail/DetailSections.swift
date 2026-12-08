@@ -126,17 +126,23 @@ private struct EpisodeCard: View {
     @Environment(\.openRoute) private var openRoute
 
     var body: some View {
-        Button { model.play(episode: episode) } label: {
-            LandscapeCard(title: "\(episode.index.map { "\($0). " } ?? "")\(episode.title)",
-                          caption: ItemText.remaining(episode) ?? ItemText.runtime(episode.duration),
-                          imageURL: library.imageURL(episode.primaryImage, serverID: episode.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
-                          progress: episode.isWatched ? nil : ItemText.progress(episode), watched: episode.isWatched,
-                          downloaded: library.downloadedIDs.contains(episode.id))
-        }
-        .buttonStyle(TileButtonStyle())
-        .playableOffline(library.canPlay(episode))
-        .contextMenu { EpisodeMenu(model: model, episode: episode) }
-        .accessibilityLabel("Play \(ItemText.episodeLabel(episode, includeTitle: true))")
+        Button { model.play(episode: episode) } label: { card }
+            .buttonStyle(TileButtonStyle())
+            .playableOffline(library.canPlay(episode))
+            .stillPreviewMenu(width: metrics.landscapeCardWidth) {
+                EpisodeMenu(model: model, episode: episode)
+            } preview: {
+                card
+            }
+            .accessibilityLabel("Play \(ItemText.episodeLabel(episode, includeTitle: true))")
+    }
+
+    private var card: some View {
+        LandscapeCard(title: "\(episode.index.map { "\($0). " } ?? "")\(episode.title)",
+                      caption: ItemText.remaining(episode) ?? ItemText.runtime(episode.duration),
+                      imageURL: library.imageURL(episode.primaryImage, serverID: episode.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
+                      progress: episode.isWatched ? nil : ItemText.progress(episode), watched: episode.isWatched,
+                      downloaded: library.downloadedIDs.contains(episode.id))
     }
 }
 
@@ -145,37 +151,46 @@ private struct EpisodeRow: View {
     let episode: MediaItem
     @Environment(LibraryModel.self) private var library
     @Environment(\.metrics) private var metrics
+    /// The row's width, for its still copy in the context menu.
+    @State private var width: CGFloat = 0
 
     var body: some View {
-        Button { model.play(episode: episode) } label: {
-            HStack(alignment: .center, spacing: 12) {
-                CardArtwork(imageURL: library.imageURL(episode.primaryImage, serverID: episode.id.serverID, width: metrics.pixels(320), height: metrics.pixels(180)),
-                            aspectRatio: Theme.landscapeAspectRatio, maxPixelSize: 320,
-                            progress: episode.isWatched ? nil : ItemText.progress(episode), watched: episode.isWatched,
-                            systemImage: "tv")
-                    .frame(width: 128)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(episode.index.map { "\($0). " } ?? "")\(episode.title)")
-                        .font(.system(size: metrics.bodySize - 1, weight: .semibold))
-                        .foregroundStyle(Palette.text)
-                        .lineLimit(2)
-                    Text(ItemText.remaining(episode) ?? ItemText.runtime(episode.duration) ?? "")
-                        .textRole(.caption)
-                        .foregroundStyle(Palette.textTertiary)
-                    if let summary = episode.summary, !summary.isEmpty {
-                        Text(summary)
-                            .textRole(.caption)
-                            .foregroundStyle(Palette.textSecondary)
-                            .lineLimit(2)
-                            .padding(.top, 2)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+        Button { model.play(episode: episode) } label: { content }
+            .buttonStyle(TileButtonStyle())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .stillPreviewMenu(width: width) {
+                EpisodeMenu(model: model, episode: episode)
+            } preview: {
+                content
             }
+    }
+
+    private var content: some View {
+        HStack(alignment: .center, spacing: 12) {
+            CardArtwork(imageURL: library.imageURL(episode.primaryImage, serverID: episode.id.serverID, width: metrics.pixels(320), height: metrics.pixels(180)),
+                        aspectRatio: Theme.landscapeAspectRatio, maxPixelSize: 320,
+                        progress: episode.isWatched ? nil : ItemText.progress(episode), watched: episode.isWatched,
+                        systemImage: "tv")
+                .frame(width: 128)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(episode.index.map { "\($0). " } ?? "")\(episode.title)")
+                    .font(.system(size: metrics.bodySize - 1, weight: .semibold))
+                    .foregroundStyle(Palette.text)
+                    .lineLimit(2)
+                Text(ItemText.remaining(episode) ?? ItemText.runtime(episode.duration) ?? "")
+                    .textRole(.caption)
+                    .foregroundStyle(Palette.textTertiary)
+                if let summary = episode.summary, !summary.isEmpty {
+                    Text(summary)
+                        .textRole(.caption)
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(2)
+                        .padding(.top, 2)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(TileButtonStyle())
-        .contextMenu { EpisodeMenu(model: model, episode: episode) }
     }
 }
 

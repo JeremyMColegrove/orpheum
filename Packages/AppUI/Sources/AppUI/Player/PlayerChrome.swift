@@ -201,11 +201,14 @@ struct PlayerChrome: View {
             QualityMenu(model: model)
         }
         SleepTimerMenu(model: model)
+        #if DEBUG
+        // Playback stats are for development only.
         Button { model.showsStats.toggle() } label: {
             GlassIcon(model.showsStats ? "Hide stats" : "Show stats", systemImage: model.showsStats ? "info.circle.fill" : "info.circle")
         }
         .glassIconButton()
         .help("Stats (I)")
+        #endif
         if PlatformActions.hasWindows {
             Button { PlatformActions.toggleFullScreen() } label: {
                 GlassIcon("Toggle full screen", systemImage: "arrow.up.left.and.arrow.down.right")

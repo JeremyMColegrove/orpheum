@@ -65,6 +65,13 @@ public enum DownloadText {
         return "Downloading \(percent(summary.fraction))"
     }
 
+    /// The button's text where the row is narrow (iPhone): the percentage while converting or
+    /// downloading, else nothing (the icon says Downloaded, Paused or Failed).
+    public static func shortSummary(_ summary: DownloadSummary) -> String? {
+        if summary.hasOnlyFailures || summary.isComplete || summary.isPaused { return nil }
+        return percent(summary.isConverting ? summary.conversion : summary.fraction)
+    }
+
     public static func waiting(_ reason: DownloadWaitReason) -> String {
         switch reason {
         case .network: "Waiting for a network connection"

@@ -125,6 +125,7 @@ private struct HeroCarousel: View {
                     Button { library.playTitle(item) } label: { Label("Play", systemImage: "play.fill") }
                         .actionButton(.primary, fillsWidth: metrics.layout == .compact)
                         .focused($focusedButton, equals: .play)
+                        .disabled(!library.canPlay(item))
                     Button { openRoute(.item(item.id)) } label: { Label("More Info", systemImage: "info.circle") }
                         .actionButton(.secondary, fillsWidth: metrics.layout == .compact)
                         .focused($focusedButton, equals: .info)
@@ -261,23 +262,27 @@ struct ResumeTile: View {
     @Environment(\.openRoute) private var openRoute
 
     var body: some View {
-        Button { library.play(PlayRequest(item: item.id)) } label: {
-            LandscapeCard(title: ItemText.tileTitle(item), caption: ItemText.tileCaption(item),
-                          imageURL: library.imageURL(item.primaryImage ?? item.backdrop, serverID: item.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
-                          progress: ItemText.progress(item), downloaded: library.downloadedIDs.contains(item.id))
-        }
-        .buttonStyle(TileButtonStyle())
-        .playableOffline(library.canPlay(item))
-        .contextMenu {
-            Button { openRoute(.item(item.id)) } label: { Label("Go to Page", systemImage: "info.circle") }
-            if let show = item.grandparentID {
-                Button { openRoute(.item(show)) } label: { Label("Go to Show", systemImage: "tv") }
+        Button { library.play(PlayRequest(item: item.id)) } label: { card }
+            .buttonStyle(TileButtonStyle())
+            .playableOffline(library.canPlay(item))
+            .stillPreviewMenu(width: metrics.landscapeCardWidth) {
+                Button { openRoute(.item(item.id)) } label: { Label("Go to Page", systemImage: "info.circle") }
+                if let show = item.grandparentID {
+                    Button { openRoute(.item(show)) } label: { Label("Go to Show", systemImage: "tv") }
+                }
+                Button { library.play(PlayRequest(item: item.id, startAt: 0)) } label: {
+                    Label("Play from Beginning", systemImage: "backward.end")
+                }
+            } preview: {
+                card
             }
-            Button { library.play(PlayRequest(item: item.id, startAt: 0)) } label: {
-                Label("Play from Beginning", systemImage: "backward.end")
-            }
-        }
-        .accessibilityHint("Plays. More actions in the context menu.")
+            .accessibilityHint("Plays. More actions in the context menu.")
+    }
+
+    private var card: some View {
+        LandscapeCard(title: ItemText.tileTitle(item), caption: ItemText.tileCaption(item),
+                      imageURL: library.imageURL(item.primaryImage ?? item.backdrop, serverID: item.id.serverID, width: metrics.pixels(640), height: metrics.pixels(360)),
+                      progress: ItemText.progress(item), downloaded: library.downloadedIDs.contains(item.id))
     }
 }
 

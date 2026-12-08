@@ -196,7 +196,7 @@ struct MainShell: View {
         MacPageStack(path: path,
                      root: { AnyView(tabRoot(tab)) },
                      destination: { AnyView(destination($0)) })
-            .environment(\.closePage, ClosePageAction { paths[tab]?.popLast() })
+            .environment(\.closePage, ClosePageAction { _ = paths[tab]?.popLast() })
         #else
         NavigationStack(path: path) {
             tabRoot(tab)
@@ -226,6 +226,7 @@ struct MainShell: View {
         #endif
         .collapsesOnScroll($miniPlayerCollapsed)
         .environment(\.openRoute, OpenRouteAction { route in paths[tab, default: []].append(route) })
+        .downloadQualityDialogHost()
         // Mac: Orpheum → Settings… (⌘,) opens the page on the tab that's showing.
         .onChange(of: model.showsSettings) { _, shows in
             guard shows, tab == self.tab else { return }

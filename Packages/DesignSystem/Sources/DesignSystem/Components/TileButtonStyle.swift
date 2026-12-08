@@ -2,14 +2,14 @@ import SwiftUI
 
 /// For posters, stills and people: no button chrome. The artwork inside (marked with
 /// `.cardFocusTarget()`) lifts and gets a white ring when focused (keyboard, arrow keys, the Siri
-/// Remote); a press shrinks it slightly. Works without hover (rule 5).
+/// Remote). Works without hover (rule 5).
 public struct TileButtonStyle: ButtonStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
+        // No press effect of our own: a long press lifts the tile into the system's context menu,
+        // which animates it.
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
             .contentShape(Rectangle())
     }
 }
