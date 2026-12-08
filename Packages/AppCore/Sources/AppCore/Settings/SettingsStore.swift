@@ -250,8 +250,7 @@ struct KnownServer: Codable, Equatable, Sendable {
     let owned: Bool
 }
 
-/// The app's two halves, each with its own sections: movies and shows, or music. Only one is open
-/// at a time; switching closes what's playing.
+/// How songs are downloaded.
 public enum MusicDownloadQuality: String, Codable, Sendable, CaseIterable {
     case original
     /// Lossless songs become AAC 256 kbps (`DownloadQuality.spaceSaver`).
@@ -260,6 +259,8 @@ public enum MusicDownloadQuality: String, Codable, Sendable, CaseIterable {
     public var downloadQuality: DownloadQuality { self == .original ? .original : .spaceSaver }
 }
 
+/// The app's two halves, each with its own sections: movies and shows, or music. Only one is open
+/// at a time; switching closes what's playing.
 public enum AppMode: String, Codable, Sendable, CaseIterable {
     case watch, listen
 

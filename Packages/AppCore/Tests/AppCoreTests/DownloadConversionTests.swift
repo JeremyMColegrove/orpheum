@@ -156,6 +156,35 @@ import Testing
         #expect(manager.record(for: alien.id)?.bytesWritten == 0)
     }
 
+    /// The saved copy describes the converted file once it is ready (720p, 3.5 Mbps): trying again
+    /// after a failure must not mistake that for the title and download the original instead.
+    @Test func tryingAgainAfterAFailureConvertsAgain() async throws {
+        let transport = FakeTransport(file: file)
+        let manager = try manager(transport)
+        await manager.start()
+        manager.download([alien], quality: Self.hd)
+        #expect(await eventually { server.state.withLock { $0.conversionRequests.count } == 1 })
+        server.setConversion("c1", .ready)
+        #expect(await eventually { transport.started.count == 1 })
+        transport.serve()
+        #expect(await eventually { transport.started.count == 2 })
+        transport.fail(.http(status: 403))
+        #expect(await eventually { status(manager, alien)?.isFailed == true })
+
+        let id = try #require(manager.records.last { $0.itemID == alien.id }?.id)
+        manager.resume(id)
+        #expect(await eventually { server.state.withLock { $0.conversionRequests.count } == 2 })
+        #expect(manager.record(for: alien.id)?.quality == Self.hd)
+        server.setConversion("c2", .ready)
+        #expect(await eventually { transport.started.count == 3 })
+        #expect(transport.last?.source.url.path == "/converted/c2")
+        #expect(transport.last?.offset == 0)
+        transport.state.withLock { $0.autoServe = true }
+        transport.serve()
+        #expect(await eventually { status(manager, alien) == .completed })
+        #expect(try Data(contentsOf: try #require(manager.localFile(for: alien.id))) == file)
+    }
+
     @Test func removingAConvertingDownloadStopsTheConversion() async throws {
         let manager = try manager(FakeTransport(file: file))
         await manager.start()

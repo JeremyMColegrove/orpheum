@@ -353,6 +353,12 @@ extension DownloadManager {
         update(id) { record in
             record.status = .failed(DownloadFailure(code: code, message: message))
             record.bytesWritten = 0
+            // The saved copy may describe a converted file that no longer exists; trying again
+            // must decide the quality from the title's own details, read afresh.
+            if !record.quality.isOriginal {
+                record.partID = nil
+                record.bytesExpected = nil
+            }
         }
         Self.logger.info("A download failed: \(code, privacy: .public)")
         pump()
