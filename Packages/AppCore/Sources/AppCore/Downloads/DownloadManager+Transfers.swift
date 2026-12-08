@@ -77,9 +77,20 @@ extension DownloadManager {
                 return fail(id, code: "DL-NOFILE", message: "This title has no file to download.")
             }
             keepArtwork(of: record, from: backend)
-            let source = try await backend.downloadSource(for: part)
+            if record.conversionID == nil, record.bytesWritten == 0 {
+                record = settleQuality(id) ?? record
+            }
+            let source: PlaybackSource
+            if record.quality.isOriginal {
+                source = try await backend.downloadSource(for: part)
+            } else {
+                guard let conversion = try await convert(id, backend: backend, isCurrent: isCurrent) else { return }
+                source = try await backend.convertedSource(conversion)
+                record = self[id] ?? record
+            }
             guard isCurrent() else { return }
-            if let expected = record.bytesExpected, let free = await files.freeSpace(),
+            let expected = record.bytesExpected ?? record.quality.estimatedSize(duration: record.item.duration ?? 0)
+            if let expected, let free = await files.freeSpace(),
                free < expected - record.bytesWritten + policy.storageMargin {
                 inFlight.remove(id)
                 update(id) { $0.status = .waiting(.storage) }
@@ -90,11 +101,15 @@ extension DownloadManager {
             sendPiece(id, source: source)
         } catch let error as MediaError {
             guard isCurrent() else { return }
+            Self.logger.info("A download couldn't start: \(String(describing: error), privacy: .public)")
             switch error {
             case .notFound:
                 fail(id, code: "DL-404", message: "This title is no longer on its server.")
             case .unsupported:
                 fail(id, code: "DL-UNSUPPORTED", message: "This title can't be downloaded.")
+            case .decoding:
+                // An answer we can't read won't change by waiting: a few tries, then a visible failure.
+                retry(id, reason: .retry)
             default:
                 // The server can't be reached or answered badly: try again later.
                 retry(id, reason: .server)
@@ -103,6 +118,84 @@ extension DownloadManager {
             guard isCurrent() else { return }
             retry(id, reason: .server)
         }
+    }
+
+    /// Settles what the title needs, now that its details are known: a video already at or below
+    /// the chosen bitrate, or a song already compressed, downloads as the original.
+    private func settleQuality(_ id: String) -> DownloadRecord? {
+        guard let record = self[id] else { return nil }
+        let quality = record.quality.effective(for: record.item)
+        guard quality != record.quality || (!quality.isOriginal && record.bytesExpected != nil) else { return record }
+        return update(id) { record in
+            record.quality = quality
+            // A conversion's length is known only once it is made.
+            record.bytesExpected = quality.isOriginal ? record.part?.size : nil
+        }
+    }
+
+    /// Has the server convert the file, showing its progress, and returns the conversion once
+    /// its file is ready; nil when the download was overtaken or stopped.
+    private func convert(_ id: String, backend: any MediaServerBackend, isCurrent: () -> Bool) async throws -> String? {
+        guard let record = self[id] else { return nil }
+        let conversion: String
+        if let existing = record.conversionID {
+            conversion = existing
+        } else {
+            let started = try await backend.startConversion(ConversionRequest(item: record.itemID, quality: record.quality))
+            guard isCurrent() else {
+                await backend.removeConversion(started)
+                return nil
+            }
+            conversion = started
+            Self.logger.info("The server is converting a download")
+            update(id) { record in
+                record.conversionID = started
+                record.status = .converting(progress: 0)
+            }
+        }
+        while true {
+            let state: ConversionState
+            do {
+                state = try await backend.conversionState(conversion)
+            } catch MediaError.notFound {
+                guard isCurrent() else { return nil }
+                restartConversion(id)
+                return nil
+            }
+            guard isCurrent() else { return nil }
+            switch state {
+            case let .converting(progress):
+                if self[id]?.status != .converting(progress: progress) {
+                    update(id) { $0.status = .converting(progress: progress) }
+                }
+                try await Task.sleep(for: .seconds(policy.conversionPollInterval))
+                guard isCurrent() else { return nil }
+            case .ready:
+                let media = try await backend.convertedMedia(conversion)
+                guard isCurrent() else { return nil }
+                update(id) { $0.describeConvertedFile(media) }
+                return conversion
+            case let .failed(reason):
+                Self.logger.info("A conversion failed: \(reason ?? "no reason given", privacy: .public)")
+                let detail = reason.map { " (\($0))" } ?? ""
+                fail(id, code: "DL-CONVERT", message: "The server couldn't convert this title\(detail).")
+                return nil
+            }
+        }
+    }
+
+    /// The server no longer has the conversion (it expired, or was deleted there): ask for it
+    /// again from the title's own details. Counts as a failed attempt, so it can't go round forever.
+    private func restartConversion(_ id: String) {
+        let files = files
+        Task { try? await files.truncatePartial(id, to: 0) }
+        update(id) { record in
+            record.conversionID = nil
+            record.partID = nil
+            record.bytesWritten = 0
+            record.bytesExpected = nil
+        }
+        retry(id, reason: .retry)
     }
 
     /// Sends the request for the next piece from the bytes kept.
@@ -187,6 +280,8 @@ extension DownloadManager {
                 record.completedAt = now()
             }
             Self.logger.info("A download finished (\(record.bytesWritten) bytes)")
+            // The server keeps a finished conversion until told: it isn't needed any more.
+            dropConversion(id)
             if let finished = self[id] {
                 Task { if let backend = try? await backend(finished.itemID.serverID) { keepArtwork(of: finished, from: backend) } }
             }
@@ -206,6 +301,8 @@ extension DownloadManager {
         case .cancelled:
             return
         case .http(status: 404), .http(status: 410):
+            // A converted file the server no longer keeps is made again; an original is gone for good.
+            if self[id]?.conversionID != nil { return restartConversion(id) }
             fail(id, code: "DL-404", message: "This title is no longer on its server.")
         case .http(status: 403):
             fail(id, code: "DL-403", message: "The server didn't allow this download.")
@@ -249,6 +346,7 @@ extension DownloadManager {
     }
 
     func fail(_ id: String, code: String, message: String) {
+        dropConversion(id)
         inFlight.remove(id)
         sources[id] = nil
         receivedBytes[id] = nil
@@ -258,6 +356,12 @@ extension DownloadManager {
         update(id) { record in
             record.status = .failed(DownloadFailure(code: code, message: message))
             record.bytesWritten = 0
+            // The saved copy may describe a converted file that no longer exists; trying again
+            // must decide the quality from the title's own details, read afresh.
+            if !record.quality.isOriginal {
+                record.partID = nil
+                record.bytesExpected = nil
+            }
         }
         Self.logger.info("A download failed: \(code, privacy: .public)")
         pump()
@@ -289,8 +393,19 @@ extension DownloadManager {
         networkChanged(network.state)
     }
 
-    /// The file's extension: the server's file name's, else its container's.
+    /// Tells the server it can forget the download's conversion (stopping it, or deleting its
+    /// file), and forgets it here.
+    func dropConversion(_ id: String) {
+        guard let record = self[id], let conversion = record.conversionID else { return }
+        update(id) { $0.conversionID = nil }
+        let serverID = record.itemID.serverID
+        Task { if let backend = try? await backend(serverID) { await backend.removeConversion(conversion) } }
+    }
+
+    /// The file's extension: a conversion's MP4 (`m4a` for music), else the server's file name's,
+    /// else its container's.
     static func fileExtension(for record: DownloadRecord) -> String {
+        if !record.quality.isOriginal { return record.item.type == .track ? "m4a" : "mp4" }
         if let part = record.part {
             let path = URLComponents(string: part.key)?.path ?? part.key
             let ext = (path as NSString).pathExtension
@@ -300,5 +415,23 @@ extension DownloadManager {
             }
         }
         return "bin"
+    }
+}
+
+extension DownloadRecord {
+    /// Makes the saved copy describe the converted file, so the planner plans for what is on the
+    /// device. The part keeps its ID: that is how the local copy is found when it plays.
+    mutating func describeConvertedFile(_ converted: MediaVersion) {
+        guard let original = part else { return }
+        var file = MediaPart(id: original.id, key: original.key)
+        let reported = converted.parts.first
+        file.duration = reported?.duration ?? original.duration
+        file.container = reported?.container ?? converted.container
+        file.streams = reported?.streams ?? []
+        file.hasPreviewThumbnails = original.hasPreviewThumbnails
+        var version = converted
+        version.parts = [file]
+        version.duration = converted.duration ?? original.duration
+        detail.item.media = [version]
     }
 }

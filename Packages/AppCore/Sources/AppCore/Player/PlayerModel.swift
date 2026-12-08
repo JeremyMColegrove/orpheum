@@ -283,7 +283,7 @@ public final class PlayerModel: Identifiable {
     }
 
     /// "Original", "8 Mbps · 1080p".
-    public static func qualityTitle(_ quality: StreamQuality) -> String {
+    public nonisolated static func qualityTitle(_ quality: StreamQuality) -> String {
         guard let kbps = quality.maxBitrate else { return "Original" }
         let rate = kbps >= 1000 ? "\(kbps / 1000) Mbps" : "\(kbps) kbps"
         return quality.maxHeight.map { "\(rate) · \($0)p" } ?? rate

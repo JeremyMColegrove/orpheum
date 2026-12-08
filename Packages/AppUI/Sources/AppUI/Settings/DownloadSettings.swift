@@ -37,6 +37,17 @@ private struct DownloadLists: View {
         #endif
 
         Section {
+            Picker("Music", selection: $settings.musicDownloads) {
+                Text("Original").tag(MusicDownloadQuality.original)
+                Text("Space Saver").tag(MusicDownloadQuality.spaceSaver)
+            }
+        } header: {
+            Text("Quality")
+        } footer: {
+            SettingsFooter("Space Saver keeps lossless songs (FLAC, ALAC) as AAC at 256 kbps, about a third of the size or less. Songs already compressed download as they are. Movies and episodes ask each time.")
+        }
+
+        Section {
             if downloads.active.isEmpty {
                 Text("Nothing is downloading.")
                     .foregroundStyle(.secondary)

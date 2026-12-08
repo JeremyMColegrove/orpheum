@@ -184,7 +184,7 @@ extension ExtraKind {
 
 extension MediaDTO {
     func version(fallbackID: String) -> MediaVersion {
-        var version = MediaVersion(id: id.map(String.init) ?? fallbackID)
+        var version = MediaVersion(id: id?.value ?? fallbackID)
         version.duration = TimeInterval(plexMilliseconds: duration)
         version.bitrate = bitrate
         version.width = width
@@ -207,7 +207,7 @@ extension MediaDTO {
 
 extension PartDTO {
     var part: MediaPart {
-        var part = MediaPart(id: id.map(String.init) ?? key, key: key)
+        var part = MediaPart(id: id?.value ?? key, key: key)
         part.duration = TimeInterval(plexMilliseconds: duration)
         part.size = size
         part.container = container
@@ -229,7 +229,7 @@ extension StreamDTO {
     }
 
     var stream: MediaStream {
-        var stream = MediaStream(id: String(id), kind: kind)
+        var stream = MediaStream(id: id.value, kind: kind)
         stream.codec = codec
         stream.index = index
         stream.language = language

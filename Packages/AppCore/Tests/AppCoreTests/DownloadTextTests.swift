@@ -29,7 +29,7 @@ import Testing
         let text = DownloadText.status(record(movie, .downloading), bytesKept: 1_000_000_000)
         #expect(text.hasPrefix("Downloading 50% · "))
         #expect(DownloadText.status(record(movie, .downloading, expected: nil), bytesKept: 1_000_000_000).hasPrefix("Downloading · "))
-        #expect(DownloadText.status(record(movie, .converting(progress: 0.437)), bytesKept: 0) == "Converting on server 43%")
+        #expect(DownloadText.status(record(movie, .converting(progress: 0.437)), bytesKept: 0) == "Converting 43%")
         #expect(DownloadText.status(record(movie, .paused), bytesKept: 0) == "Paused at 25%")
     }
 
@@ -43,5 +43,22 @@ import Testing
         #expect(DownloadText.percent(1.7) == "100%")
         #expect(DownloadText.percent(-1) == "0%")
         #expect(DownloadText.percent(0.999) == "99%")
+    }
+
+    @Test func qualityChoicesNameTheStepAndItsSize() {
+        #expect(DownloadText.choice(DownloadChoice(quality: .original, estimatedSize: 4_200_000_000, perHour: false)) == "Original · 4.2 GB")
+        let step = DownloadQuality.video(StreamQuality(maxBitrate: 8000, maxHeight: 1080))
+        #expect(DownloadText.choice(DownloadChoice(quality: step, estimatedSize: 3_600_000_000, perHour: true))
+                == "8 Mbps · 1080p · about 3.6 GB per hour")
+        #expect(DownloadText.choice(DownloadChoice(quality: step, estimatedSize: nil, perHour: false)) == "8 Mbps · 1080p")
+    }
+
+    @Test func aDownloadButtonShowsTheConversionFirst() {
+        var summary = DownloadSummary(total: 2, inProgress: 2, converting: 2, conversion: 0.4)
+        #expect(DownloadText.summary(summary) == "Converting 40%")
+        summary.converting = 1
+        summary.fraction = 0.25
+        #expect(DownloadText.summary(summary) == "Downloading 25%")
+        #expect(DownloadText.summary(DownloadSummary(total: 1, completed: 1)) == "Downloaded")
     }
 }

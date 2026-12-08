@@ -10,7 +10,10 @@ public struct DownloadRecord: Sendable, Equatable, Codable, Identifiable {
     /// The part being kept (`MediaPart.id`): the first part of the chosen version. Nil until the
     /// title's full details have been read (a download asked for from a listing).
     public var partID: String?
+    /// Asked for; becomes `.original` once the title turns out not to need a conversion.
     public var quality: DownloadQuality
+    /// The server's conversion (`MediaServerBackend.startConversion`), while one is wanted.
+    public var conversionID: String?
     public var status: DownloadStatus
     /// Bytes safely in the partial file (or the whole file, once complete).
     public var bytesWritten: Int64
@@ -25,12 +28,13 @@ public struct DownloadRecord: Sendable, Equatable, Codable, Identifiable {
     public var attempts: Int
 
     public init(id: String = UUID().uuidString, detail: MediaItemDetail, partID: String? = nil, quality: DownloadQuality = .original,
-                status: DownloadStatus = .queued, bytesWritten: Int64 = 0, bytesExpected: Int64? = nil, fileName: String? = nil,
+                conversionID: String? = nil, status: DownloadStatus = .queued, bytesWritten: Int64 = 0, bytesExpected: Int64? = nil, fileName: String? = nil,
                 createdAt: Date, updatedAt: Date? = nil, completedAt: Date? = nil, attempts: Int = 0) {
         self.id = id
         self.detail = detail
         self.partID = partID
         self.quality = quality
+        self.conversionID = conversionID
         self.status = status
         self.bytesWritten = bytesWritten
         self.bytesExpected = bytesExpected

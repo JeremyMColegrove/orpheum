@@ -175,6 +175,8 @@ private struct DetailActions: View {
     let item: MediaItem
     @Environment(LibraryModel.self) private var library
     @Environment(\.metrics) private var metrics
+    /// Download, from the More menu, asks which quality to keep a video at.
+    @State private var asksDownloadQuality = false
 
     var body: some View {
         let compact = metrics.layout == .compact
@@ -195,6 +197,7 @@ private struct DetailActions: View {
             }
         }
         .focusGroup()
+        .downloadQualityDialog(item, isPresented: $asksDownloadQuality)
     }
 
     /// Trailer beside Play; everything else under ⋯, so the row stays short. A download that has
@@ -205,7 +208,7 @@ private struct DetailActions: View {
             Button { library.play(PlayRequest(extra: trailer)) } label: { Label("Trailer", systemImage: "film") }
                 .actionButton(.secondary)
         }
-        if library.downloads != nil, !library.downloadSummary(for: item).isEmpty {
+        if library.downloads != nil, !library.downloadSummary(for: item).isEmpty || library.downloadSummary(for: item).hasOnlyFailures {
             DownloadButton(item: item)
         }
         if hasMoreActions(target: target) {
@@ -248,7 +251,10 @@ private struct DetailActions: View {
             VersionMenu(model: model)
         }
         if canStartDownload {
-            Button { Task { await library.download(item) } } label: { Label("Download", systemImage: "arrow.down.circle") }
+            Button {
+                // Music follows the Space Saver setting; video asks each time.
+                if DownloadButton.isVideo(item) { asksDownloadQuality = true } else { Task { await library.download(item) } }
+            } label: { Label("Download", systemImage: "arrow.down.circle") }
         }
     }
 }

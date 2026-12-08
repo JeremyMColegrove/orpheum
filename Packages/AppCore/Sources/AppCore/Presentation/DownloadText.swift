@@ -24,7 +24,7 @@ public enum DownloadText {
         case .queued:
             return "Waiting to download"
         case let .converting(progress):
-            return "Converting on server \(percent(progress))"
+            return "Converting \(percent(progress))"
         case .downloading:
             guard let expected = record.bytesExpected, expected > 0 else { return "Downloading · \(size(bytesKept))" }
             let fraction = min(1, Double(bytesKept) / Double(expected))
@@ -40,6 +40,29 @@ public enum DownloadText {
         case .removed:
             return "Removed"
         }
+    }
+
+    /// A choice in the quality dialog: "Original · 4.2 GB", "8 Mbps · 1080p · about 2.1 GB",
+    /// "4 Mbps · 720p · about 1.8 GB per hour".
+    public static func choice(_ choice: DownloadChoice) -> String {
+        let name: String
+        switch choice.quality {
+        case let .video(step): name = PlayerModel.qualityTitle(step)
+        case .original: name = "Original"
+        case let .audio(bitrate): name = "\(bitrate) kbps"
+        }
+        guard let bytes = choice.estimatedSize else { return name }
+        let approximate = choice.quality.isOriginal && !choice.perHour ? "" : "about "
+        return "\(name) · \(approximate)\(size(bytes))\(choice.perHour ? " per hour" : "")"
+    }
+
+    /// What a title page's Download button says once something is under way.
+    public static func summary(_ summary: DownloadSummary) -> String {
+        if summary.hasOnlyFailures { return "Download Failed" }
+        if summary.isComplete { return "Downloaded" }
+        if summary.isPaused { return "Paused" }
+        if summary.isConverting { return "Converting \(percent(summary.conversion))" }
+        return "Downloading \(percent(summary.fraction))"
     }
 
     public static func waiting(_ reason: DownloadWaitReason) -> String {
