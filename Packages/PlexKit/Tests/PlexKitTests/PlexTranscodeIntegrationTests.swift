@@ -3,16 +3,16 @@ import MediaCore
 import Testing
 @testable import PlexKit
 
-/// Live checks of the transcode, Home-user and preview-thumbnail endpoints. Transcoding starts a temporary conversion on the server and
-/// stops it; it writes no watch history. Home users is read-only.
-@Suite(.tags(.integration), .serialized, .enabled(if: LiveSession.current != nil, "No Plex session"))
+/// Live checks of the transcode and preview-thumbnail endpoints (`FakePlexServer` doesn't
+/// transcode). Transcoding starts a temporary conversion on the server and stops it; it writes no
+/// watch history. Runs with PLEX_TEST_LIVE=1 (previews) or PLEX_TEST_TRANSCODE=1.
+@Suite(.tags(.integration), .serialized, .enabled(if: LiveSession.current != nil, "Live: set PLEX_TEST_LIVE=1 with the Debug Mac app signed in"))
 struct PlexTranscodeIntegrationTests {
-    let session = LiveSession.current!
 
     /// `PLEX_TEST_TRANSCODE=1`; `PLEX_TEST_ITEM` picks the title (default Johnny English, 4100).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["PLEX_TEST_TRANSCODE"] == "1"))
     func transcodesStartsServesAndStops() async throws {
-        let api = try await PlexServerIntegrationTests().backend()
+        let api = try await PlexTestAccount.make(.live).backend()
         let key = ProcessInfo.processInfo.environment["PLEX_TEST_ITEM"] ?? "4100"
         let detail = try await api.item(ItemID(serverID: api.serverID, key: key))
         let audio = detail.item.media.first?.parts.first?.streams.first { $0.kind == .audio }
@@ -52,15 +52,8 @@ struct PlexTranscodeIntegrationTests {
         #expect(!ours, "the conversion is still running after stop")
     }
 
-    @Test func listsHomeUsers() async throws {
-        let api = PlexAccountAPI(client: session.client)
-        let users = try await api.homeUsers(token: session.token)
-        // An account without a Home answers with no users (or only itself): both fine.
-        for user in users { #expect(!user.id.isEmpty && !user.name.isEmpty) }
-    }
-
     @Test func partsSayWhetherThereArePreviewThumbnails() async throws {
-        let api = try await PlexServerIntegrationTests().backend()
+        let api = try await PlexTestAccount.make(.live).backend()
         let detail = try await api.item(ItemID(serverID: api.serverID, key: "4100"))
         let part = try #require(detail.item.media.first?.parts.first)
         if part.hasPreviewThumbnails {

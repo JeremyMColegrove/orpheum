@@ -59,7 +59,8 @@ Dependency direction is enforced by the manifests; the rest by `scripts/lint-bou
 - **Debug session file for tests:** Debug Mac builds write
   `~/Library/Application Support/OrpheumDev/session.json` (0700 folder, 0600 file) on sign-in and
   launch, delete it on sign-out. `MacApp-Debug.entitlements` grants that folder only; Release has
-  no exception. Integration tests read it; `PLEX_TEST_TOKEN`/`PLEX_TEST_URL` override.
+  no exception. Live tests read it, only when asked for (below); `PLEX_TEST_TOKEN`/`PLEX_TEST_URL`
+  override.
 
 ## Servers and connections
 
@@ -376,9 +377,18 @@ Details in docs/playback-architecture.md.
 - **Canonical fixtures** (`Fixtures/canonical/*.json`): MediaCore models every recorded Plex
   response must map to, so other packages never parse server JSON. A new backend maps to the
   same files.
+- **A plain test run needs no server and no sign-in.** Server suites run against PlexKit's
+  `FakePlexServer` (`PlexKitTestSupport`): plex.tv and a media server behind a `URLProtocol`,
+  answering with the recorded fixtures and the verified behaviour in `docs/plex-api-notes.md`
+  (paging, filters, the artist-children gap, playlists, watch state), so PlexKit's real requests
+  and decoding run. Being signed in to the Debug app no longer turns live tests on: they would
+  make the suite depend on one server's contents and reachability. The same checks run against
+  the real account too with `PLEX_TEST_LIVE=1` (or any other live flag: `PLEX_TEST_PLAYBACK`,
+  `PLEX_TEST_TRANSCODE`, `PLEX_TEST_MUTATIONS`, `RECORD`, `RECORD_CLIPS`, or `PLEX_TEST_TOKEN`).
+  Transcoding and conversions are live-only; the fake doesn't simulate them.
 - **Tests don't stream video from the server.** Live playback suites need `PLEX_TEST_PLAYBACK=1`.
   What only real files show is covered by half-second clips in `Fixtures/clips` (git-ignored, cut
-  with `RECORD_CLIPS=1`). Server API tests still run with a session; they play nothing.
+  with `RECORD_CLIPS=1`).
 - **No visible windows:** tests that need a layer in a window use `OffscreenWindow`.
 - **The fixture scrubber** (`RECORD=1`) removes tokens, identifiers, names, emails, IPs, paths and
   certificate hashes with stable placeholders. Catalogue IDs are kept.

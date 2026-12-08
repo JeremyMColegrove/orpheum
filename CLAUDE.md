@@ -41,11 +41,13 @@ xcodegen generate            # after pulling or editing project.yml
 ONLY=PlexKit ./scripts/test.sh   # one package; also SKIP_IOS=1, SKIP_APPS=1
 ```
 
-Opt-in test environment: integration tests reuse the Debug Mac app's sign-in
-(`~/Library/Application Support/OrpheumDev/session.json`) or `PLEX_TEST_TOKEN`/`PLEX_TEST_URL`.
-`PLEX_TEST_PLAYBACK=1` streams video, `PLEX_TEST_TRANSCODE=1` server conversions,
-`PLEX_TEST_MUTATIONS=1` writes watch state. Re-recording: `RECORD=1` (Plex fixtures),
-`RECORD_CANONICAL=1`, `RECORD_PLANS=1` (planner goldens), `RECORD_CLIPS=1` (DV clips).
+Tests need no server or sign-in: server suites run against `FakePlexServer` (PlexKitTestSupport).
+Opt-in live runs (the same checks, against the real account): `PLEX_TEST_LIVE=1` reuses the Debug
+Mac app's sign-in (`~/Library/Application Support/OrpheumDev/session.json`), or set
+`PLEX_TEST_TOKEN`/`PLEX_TEST_URL`. `PLEX_TEST_PLAYBACK=1` streams video, `PLEX_TEST_TRANSCODE=1`
+server conversions, `PLEX_TEST_MUTATIONS=1` writes watch state and playlists (each implies live).
+Re-recording: `RECORD=1` (Plex fixtures), `RECORD_CANONICAL=1`, `RECORD_PLANS=1` (planner goldens),
+`RECORD_CLIPS=1` (DV clips).
 `SEARCH_SCALE=1` runs the 10k-title search benchmark.
 
 ## Docs

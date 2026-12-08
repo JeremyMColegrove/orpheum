@@ -120,7 +120,7 @@ Server requests without a token get **401**.
 
 Probed live on the owner's PMS 1.43.6 with curl and the Debug app's token, then re-verified
 through PlexKit (`PlexPlaylistAPI`): read-only with
-`swift test --package-path Packages/PlexKit --filter PlexPlaylistReadIntegrationTests` (RECORD=1
+`PLEX_TEST_LIVE=1 swift test --package-path Packages/PlexKit --filter PlexPlaylistReadIntegrationTests` (RECORD=1
 records `server/playlists.json`, `server/playlist-items.json`), and the whole lifecycle with
 `PLEX_TEST_MUTATIONS=1 swift test --package-path Packages/PlexKit --filter PlexPlaylistMutationIntegrationTests`
 (throwaway playlists, deleted afterwards). PlexKit sends `uri` with `:`, `/` and `,` unencoded;

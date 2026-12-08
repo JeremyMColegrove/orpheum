@@ -13,15 +13,17 @@ extension LiveSession {
     }
 }
 
-/// Verifies progress reporting and watched state on the real server. The item's original watched
-/// state and resume point are restored afterwards (even if a check fails), but Plex keeps a
-/// play-history entry from the scrobble.
-@Suite(.tags(.integration), .enabled(if: LiveSession.mutationItem != nil,
-    "Writes to the server: set PLEX_TEST_MUTATIONS=1 and PLEX_TEST_ITEM=<ratingKey> to run"))
+/// Verifies progress reporting and watched state: against `FakePlexServer` (a recorded movie) every
+/// run, and on the real server too with PLEX_TEST_MUTATIONS=1 PLEX_TEST_ITEM=<ratingKey>. The
+/// item's original watched state and resume point are restored afterwards (even if a check fails),
+/// but Plex keeps a play-history entry from the scrobble.
+@Suite(.tags(.integration))
 struct PlexProgressIntegrationTests {
-    @Test func timelineAndWatchedStateRoundTrip() async throws {
-        let ratingKey = try #require(LiveSession.mutationItem)
-        let api = try await PlexServerIntegrationTests().backend()
+    @Test(arguments: PlexTestAccount.modes(live: LiveSession.mutationItem != nil))
+    func timelineAndWatchedStateRoundTrip(_ mode: PlexTestAccount.Mode) async throws {
+        let account = try PlexTestAccount.make(mode)
+        let ratingKey = try #require(account.isLive ? LiveSession.mutationItem : "3688")
+        let api = try await account.backend()
         let id = ItemID(serverID: api.serverID, key: ratingKey)
         let original = try await api.item(id).item
         let duration = try #require(original.duration, "item has no duration")

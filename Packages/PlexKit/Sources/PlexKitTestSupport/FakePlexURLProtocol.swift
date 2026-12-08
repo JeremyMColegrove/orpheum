@@ -69,26 +69,18 @@ struct FakePlexCall {
 /// Hands each request to the `FakePlexServer` it is for: a media server by its host, plex.tv by
 /// the account token the request carries. PlexKit always calls the real plex.tv host, and tests
 /// run in parallel, so the host alone can't tell two fakes' accounts apart.
+///
+/// Fakes are kept for the rest of the test process: a client made from a fake's session keeps
+/// working after the test lets go of the fake itself (Swift may release it after its last use).
 final class FakePlexURLProtocol: URLProtocol, @unchecked Sendable {
-    private struct Weak {
-        weak var server: FakePlexServer?
-    }
-
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var byHost: [String: Weak] = [:]
-    nonisolated(unsafe) private static var byToken: [String: Weak] = [:]
+    nonisolated(unsafe) private static var byHost: [String: FakePlexServer] = [:]
+    nonisolated(unsafe) private static var byToken: [String: FakePlexServer] = [:]
 
     static func register(_ server: FakePlexServer) {
         lock.withLock {
-            byHost[server.host] = Weak(server: server)
-            byToken[server.accountToken] = Weak(server: server)
-        }
-    }
-
-    static func unregister(host: String, token: String) {
-        lock.withLock {
-            byHost[host] = nil
-            byToken[token] = nil
+            byHost[server.host] = server
+            byToken[server.accountToken] = server
         }
     }
 
@@ -103,9 +95,9 @@ final class FakePlexURLProtocol: URLProtocol, @unchecked Sendable {
         let reply: FakePlexReply
         if host == FakePlexServer.plexTVHost {
             let call = FakePlexCall(request)
-            let server = Self.lock.withLock { call.token.flatMap { Self.byToken[$0]?.server } }
+            let server = Self.lock.withLock { call.token.flatMap { Self.byToken[$0] } }
             reply = server?.reply(to: request) ?? FakePlexServer.plexTVWithoutAccount(call)
-        } else if let server = Self.lock.withLock({ Self.byHost[host]?.server }) {
+        } else if let server = Self.lock.withLock({ Self.byHost[host] }) {
             reply = server.reply(to: request)
         } else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))

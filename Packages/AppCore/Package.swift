@@ -21,8 +21,9 @@ let package = Package(
             // no AVKit symbol is referenced, so auto-linking leaves the framework out and the call
             // crashes with "unrecognized selector". Link it explicitly.
             linkerSettings: [.linkedFramework("AVKit", .when(platforms: [.tvOS]))]),
-        // The tests may name concrete backends (the live sync integration test uses PlexKit).
+        // The tests may name concrete backends (the sync integration test runs PlexKit against its fake server).
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "MediaCore", "PlexKit", "LibraryStore", "PlaybackKit",
-                                                                .product(name: "MediaCoreTestSupport", package: "MediaCore")]),
+                                                                .product(name: "MediaCoreTestSupport", package: "MediaCore"),
+                                                                .product(name: "PlexKitTestSupport", package: "PlexKit")]),
     ]
 )

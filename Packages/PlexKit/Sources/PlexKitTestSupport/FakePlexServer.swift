@@ -15,7 +15,8 @@ import Foundation
 ///   timeline and (un)scrobble, and playlists. Everything but `identity` needs the server or
 ///   account token. Transcoding, conversions and the download queue are not faked.
 ///
-/// Each fake has its own host and tokens, so tests using different fakes can run in parallel.
+/// Each fake has its own host and tokens, so tests using different fakes can run in parallel. A
+/// fake lives until the test process ends, so nothing needs to keep it alive.
 public final class FakePlexServer: @unchecked Sendable {
     public static let plexTVHost = "plex.tv"
 
@@ -97,11 +98,6 @@ public final class FakePlexServer: @unchecked Sendable {
             playlistOrder.append(playlist.key)
         }
         FakePlexURLProtocol.register(self)
-    }
-
-    deinit {
-        FakePlexURLProtocol.unregister(host: host, token: accountToken)
-        session.invalidateAndCancel()
     }
 
     /// Every request received, plex.tv's included, in order.

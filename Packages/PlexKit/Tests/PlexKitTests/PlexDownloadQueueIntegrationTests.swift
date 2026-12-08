@@ -5,12 +5,13 @@ import Testing
 
 /// A live conversion through the download queue, end to end: a short lossless song to Space Saver,
 /// read back, a piece of its file fetched, then deleted from the server. Writes no watch history.
-@Suite(.tags(.integration), .serialized, .enabled(if: LiveSession.current != nil, "No Plex session"))
+/// Live only: `FakePlexServer` doesn't convert. Offline, `DownloadQueueTests` covers the requests and states.
+@Suite(.tags(.integration), .serialized, .enabled(if: LiveSession.current != nil, "Live: set PLEX_TEST_TRANSCODE=1 with the Debug Mac app signed in"))
 struct PlexDownloadQueueIntegrationTests {
     /// `PLEX_TEST_TRANSCODE=1`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["PLEX_TEST_TRANSCODE"] == "1"))
     func convertsASongServesItAndDeletesIt() async throws {
-        let api = try await PlexServerIntegrationTests().backend()
+        let api = try await PlexTestAccount.make(.live).backend()
         let music = try #require(try await api.libraries().first { $0.type == .artist }, "no music library")
         var song: MediaItem?
         for try await page in api.pages(in: music, type: .track, filters: []) {
@@ -55,7 +56,7 @@ struct PlexDownloadQueueIntegrationTests {
     /// conversion, follows it for a while, then deletes it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["PLEX_TEST_TRANSCODE"] == "1"))
     func convertsAVideo() async throws {
-        let api = try await PlexServerIntegrationTests().backend()
+        let api = try await PlexTestAccount.make(.live).backend()
         let item: ItemID
         if let key = ProcessInfo.processInfo.environment["PLEX_TEST_ITEM"] {
             item = ItemID(serverID: api.serverID, key: key)

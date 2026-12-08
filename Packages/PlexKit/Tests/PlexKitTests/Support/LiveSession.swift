@@ -77,7 +77,7 @@ struct PlexTestAccount: Sendable {
     let session: URLSession
     /// Only for live runs: `PLEX_TEST_URL`.
     let serverURL: URL?
-    /// Kept for the test's duration: it stops answering once released.
+    /// Nil for the real account.
     let fake: FakePlexServer?
 
     var isLive: Bool { fake == nil }

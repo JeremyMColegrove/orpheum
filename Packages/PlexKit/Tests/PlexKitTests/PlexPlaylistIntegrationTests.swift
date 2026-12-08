@@ -3,22 +3,22 @@ import MediaCore
 import Testing
 @testable import PlexKit
 
-/// Reads the real server's playlists. Never writes: `GET /playlists/{id}` (which marks a playlist
-/// changed) is never called. RECORD=1 re-records Fixtures/plex/server/playlists*.json (scrubbed).
-@Suite(.tags(.integration), .enabled(if: LiveSession.current != nil, "No Plex session: sign in with the Debug Mac app, or set PLEX_TEST_TOKEN"))
+/// Reads a server's playlists: `FakePlexServer` on every run, the real one too with
+/// `PLEX_TEST_LIVE=1`. Never writes: `GET /playlists/{id}` (which marks a playlist changed) is
+/// never called. RECORD=1 re-records Fixtures/plex/server/playlists*.json (scrubbed) from the live run.
+@Suite(.tags(.integration))
 struct PlexPlaylistReadIntegrationTests {
-    @Test func listsPlaylistsAndReadsEntries() async throws {
-        let server = try await PlexServerIntegrationTests().backend()
+    @Test(arguments: PlexTestAccount.modes())
+    func listsPlaylistsAndReadsEntries(_ mode: PlexTestAccount.Mode) async throws {
+        let account = try PlexTestAccount.make(mode)
+        let server = try await account.backend()
         let api = try #require(server.playlists as? PlexPlaylistAPI)
         let before = try await api.playlists()
-        if LiveSession.recording {
-            try LiveSession.record(try await server.http.data(for: PlexPlaylistAPI.Endpoint.list(server)), as: "server/playlists.json")
-        }
+        try await account.record(server, PlexPlaylistAPI.Endpoint.list(server), as: "server/playlists.json")
+        if !account.isLive { #expect(before.contains { $0.itemCount > 0 }, "the fake has playlists with entries") }
         guard let playlist = before.first(where: { $0.itemCount > 0 }) else { return }
-        if LiveSession.recording {
-            let page = PlexPlaylistAPI.Endpoint.items(server, playlist: playlist.id.key, start: 0, size: 2)
-            try LiveSession.record(try await server.http.data(for: page), as: "server/playlist-items.json")
-        }
+        try await account.record(server, PlexPlaylistAPI.Endpoint.items(server, playlist: playlist.id.key, start: 0, size: 2),
+                                 as: "server/playlist-items.json")
         var entries: [PlaylistEntry] = []
         for try await page in api.entries(of: playlist.id) { entries += page }
         #expect(entries.count == playlist.itemCount)
@@ -35,13 +35,13 @@ struct PlexPlaylistReadIntegrationTests {
     }
 }
 
-/// Creates, edits and deletes throwaway playlists ("Orpheum test — delete me") on the real
-/// server; never touches existing ones. Each is deleted afterwards, even when a check fails.
-/// Run with PLEX_TEST_MUTATIONS=1.
-@Suite(.tags(.integration), .enabled(if: LiveSession.current != nil && ProcessInfo.processInfo.environment["PLEX_TEST_MUTATIONS"] == "1",
-                                     "Writes to the server: set PLEX_TEST_MUTATIONS=1 to run"))
+/// Creates, edits and deletes throwaway playlists ("Orpheum test — delete me"); never touches
+/// existing ones. Each is deleted afterwards, even when a check fails. Runs against
+/// `FakePlexServer` every time, and against the real server too with PLEX_TEST_MUTATIONS=1.
+@Suite(.tags(.integration))
 struct PlexPlaylistMutationIntegrationTests {
     static let title = "Orpheum test — delete me"
+    static let modes = PlexTestAccount.modes(live: ProcessInfo.processInfo.environment["PLEX_TEST_MUTATIONS"] == "1")
 
     func firstItems(_ server: PlexServerAPI, library type: ItemType, of itemType: ItemType, count: Int) async throws -> [MediaItem] {
         let library = try #require(try await server.libraries().first { $0.type == type }, "no \(type.rawValue) library")
@@ -73,8 +73,10 @@ struct PlexPlaylistMutationIntegrationTests {
         await #expect(throws: MediaError.notFound) { try await api.playlist(playlist.id) }
     }
 
-    @Test func audioPlaylistLifecycle() async throws {
-        let server = try await PlexServerIntegrationTests().backend()
+    @Test(arguments: Self.modes)
+    func audioPlaylistLifecycle(_ mode: PlexTestAccount.Mode) async throws {
+        let account = try PlexTestAccount.make(mode)
+        let server = try await account.backend()
         let api = try #require(server.playlists as? PlexPlaylistAPI)
         let tracks = try await firstItems(server, library: .artist, of: .track, count: 5)
         try #require(tracks.count == 5, "needs 5 songs")
@@ -122,7 +124,7 @@ struct PlexPlaylistMutationIntegrationTests {
 
             // Picture: the playlist's own mosaic, uploaded back as its picture.
             let mosaic = try #require(renamed.image.flatMap { server.imageURL(for: $0, width: 200, height: 200) })
-            let (jpeg, _) = try await URLSession.shared.data(from: mosaic)
+            let (jpeg, _) = try await account.session.data(from: mosaic)
             try await api.setImage(jpeg, for: created.id)
             #expect(try await api.playlist(created.id).hasCustomImage)
 
@@ -133,8 +135,9 @@ struct PlexPlaylistMutationIntegrationTests {
         }
     }
 
-    @Test func videoPlaylistTakesMoviesAndSeasons() async throws {
-        let server = try await PlexServerIntegrationTests().backend()
+    @Test(arguments: Self.modes)
+    func videoPlaylistTakesMoviesAndSeasons(_ mode: PlexTestAccount.Mode) async throws {
+        let server = try await PlexTestAccount.make(mode).backend()
         let api = try #require(server.playlists as? PlexPlaylistAPI)
         let movie = try #require(try await firstItems(server, library: .movie, of: .movie, count: 1).first)
         let season = try #require(try await firstItems(server, library: .show, of: .season, count: 1).first)

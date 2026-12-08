@@ -1,5 +1,6 @@
 import Foundation
 import MediaCore
+import PlexKitTestSupport
 import Testing
 @testable import PlexKit
 
@@ -50,13 +51,30 @@ import Testing
     }
 }
 
-/// Live: if any recorded detail has preview thumbnails, they download and parse. Read-only.
-@Suite(.tags(.integration), .enabled(if: LiveSession.current != nil && ProcessInfo.processInfo.environment["PLEX_PREVIEW_ITEM"] != nil,
-                                     "Set PLEX_PREVIEW_ITEM to a ratingKey whose file has preview thumbnails"))
+/// Preview thumbnails through the server: `FakePlexServer` every run; the real server too with
+/// PLEX_TEST_LIVE=1 and PLEX_PREVIEW_ITEM=<ratingKey of a file with preview thumbnails>. Read-only.
+@Suite(.tags(.integration))
 struct PreviewThumbnailIntegrationTests {
-    @Test func downloadsAndParses() async throws {
-        let api = try await PlexServerIntegrationTests().backend()
+    @Test func downloadsAndParsesFromTheFake() async throws {
+        var library = try FakePlexLibrary.recorded()
+        let part: [String: Any] = ["id": 77, "key": "/library/parts/77/1/file.mkv", "indexes": "sd"]
+        library.add(["ratingKey": "7777", "key": "/library/metadata/7777", "type": "movie", "title": "With Previews",
+                     "Media": [["id": 7, "videoCodec": "h264", "Part": [part]]]], section: "2")
+        let fake = try FakePlexServer(library: library)
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        fake.setPreviewIndex(BIFParser.make(images: Array(repeating: jpeg, count: 12), intervalMilliseconds: 2000), partID: "77")
+        let account = PlexTestAccount(token: fake.accountToken, client: PlexFixtures.client, session: fake.session, serverURL: nil, fake: fake)
+        try await check(try await account.backend(), key: "7777")
+    }
+
+    @Test(.enabled(if: LiveSession.current != nil && ProcessInfo.processInfo.environment["PLEX_PREVIEW_ITEM"] != nil,
+                   "Set PLEX_TEST_LIVE=1 and PLEX_PREVIEW_ITEM to a ratingKey whose file has preview thumbnails"))
+    func downloadsAndParsesFromTheServer() async throws {
         let key = try #require(ProcessInfo.processInfo.environment["PLEX_PREVIEW_ITEM"])
+        try await check(try await PlexTestAccount.make(.live).backend(), key: key)
+    }
+
+    func check(_ api: PlexServerAPI, key: String) async throws {
         let detail = try await api.item(ItemID(serverID: api.serverID, key: key))
         let part = try #require(detail.item.media.first?.parts.first)
         #expect(part.hasPreviewThumbnails, "the server reports no preview thumbnails for \(key)")
