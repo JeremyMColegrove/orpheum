@@ -26,6 +26,8 @@ final class FakeLibraryServer: MediaServerBackend, @unchecked Sendable {
         var removedConversions: [String] = []
         /// Thrown when the finished conversion's description is read.
         var convertedMediaError: MediaError?
+        /// Listed in the finished conversion's description, after its video.
+        var convertedStreams: [MediaStream] = []
         /// Listings wait for `release()` while set.
         var hold = false
     }
@@ -285,6 +287,7 @@ extension FakeLibraryServer {
         var part = MediaPart(id: "server-part", key: "/converted/\(id)")
         part.container = "mp4"
         part.streams = [{ var s = MediaStream(id: "cv", kind: .video); s.codec = "h264"; return s }()]
+            + state.withLock { $0.convertedStreams }
         version.parts = [part]
         return version
     }

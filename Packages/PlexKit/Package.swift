@@ -7,14 +7,19 @@ let package = Package(
     platforms: [.macOS(.v15), .tvOS(.v18), .iOS(.v18)],
     products: [
         .library(name: "PlexKit", targets: ["PlexKit"]),
+        // For test targets only: a fake plex.tv account and media server (`FakePlexServer`).
+        .library(name: "PlexKitTestSupport", targets: ["PlexKitTestSupport"]),
     ],
     dependencies: [
         .package(path: "../MediaCore"),
     ],
     targets: [
         .target(name: "PlexKit", dependencies: ["MediaCore"]),
+        // Foundation only: it speaks Plex's HTTP, so it needs none of PlexKit's types.
+        .target(name: "PlexKitTestSupport"),
         .testTarget(name: "PlexKitTests", dependencies: [
             "PlexKit",
+            "PlexKitTestSupport",
             .product(name: "MediaCoreTestSupport", package: "MediaCore"),
         ]),
     ]

@@ -71,8 +71,16 @@ import Testing
         #expect(await eventually { !FileManager.default.fileExists(atPath: file.path) })
     }
 
-    /// The conversion doesn't carry sidecars: the converted copy still lists them, kept as files.
+    /// The conversion carries no subtitles, though its description may list the original's (as a
+    /// track without an address, which would be looked for inside the file): the converted copy
+    /// lists the sidecars instead, kept as files.
     @Test func aConvertedCopyKeepsTheSidecarSubtitles() async throws {
+        server.state.withLock { state in
+            var listed = MediaStream(id: "x1", kind: .subtitle)
+            listed.codec = "srt"
+            listed.index = 2
+            state.convertedStreams = [listed, { var s = MediaStream(id: "s9", kind: .subtitle); s.codec = "mov_text"; return s }()]
+        }
         let downloads = try downloads()
         await downloads.start()
         downloads.download([alien], quality: Self.hd)
@@ -82,6 +90,7 @@ import Testing
         let record = try #require(downloads.record(for: alien.id))
         let streams = try #require(record.part?.streams)
         #expect(streams.map(\.id) == ["cv", "x1"])
+        #expect(streams.last?.isExternal == true)
         #expect(await eventually { downloads.subtitleFiles(of: record)["x1"] != nil })
     }
 

@@ -442,10 +442,11 @@ extension DownloadRecord {
         let reported = converted.parts.first
         file.duration = reported?.duration ?? original.duration
         file.container = reported?.container ?? converted.container
-        // Sidecar subtitles aren't part of the conversion: they are kept as files beside it.
-        let streams = reported?.streams ?? []
-        let ids = Set(streams.map(\.id))
-        file.streams = streams + original.streams.filter { $0.kind == .subtitle && $0.isExternal && !ids.contains($0.id) }
+        // The conversion carries no subtitles (`subtitles=none`), whatever its description lists:
+        // a subtitle listed there would be looked for inside the file. The sidecars are kept as
+        // files beside it.
+        let streams = (reported?.streams ?? []).filter { $0.kind != .subtitle }
+        file.streams = streams + original.streams.filter { $0.kind == .subtitle && $0.isExternal }
         file.hasPreviewThumbnails = original.hasPreviewThumbnails
         var version = converted
         version.parts = [file]

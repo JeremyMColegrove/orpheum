@@ -1,9 +1,12 @@
 import Foundation
 import MediaCore
+import PlexKitTestSupport
 import Testing
 @testable import PlexKit
 
-/// The real Plex account the integration tests use.
+/// The real Plex account the live tests use. Nil unless live tests were asked for
+/// (`PlexLiveTests.requested`: `PLEX_TEST_LIVE=1` and the like), so a plain run never needs a
+/// server or a signed-in account.
 ///
 /// Comes from, in order:
 /// 1. `PLEX_TEST_TOKEN` (and optional `PLEX_TEST_URL`, `PLEX_CLIENT_ID`) in the environment;
@@ -15,7 +18,7 @@ struct LiveSession: Sendable {
     /// Optional override for the server under test; otherwise tests pick one from the account.
     let serverURL: URL?
 
-    static let current: LiveSession? = load()
+    static let current: LiveSession? = PlexLiveTests.requested ? load() : nil
 
     /// Only the Debug Mac app writes this file, so it is only looked for on macOS.
     static var sessionFile: URL? {
@@ -59,4 +62,60 @@ struct LiveSession: Sendable {
 
 extension Tag {
     @Tag static var integration: Self
+}
+
+/// The Plex account a test talks to: a `FakePlexServer` (every run) or the real one (`LiveSession`,
+/// when asked for). Suites take a `Mode` argument so the same checks run against both.
+struct PlexTestAccount: Sendable {
+    enum Mode: String, Sendable, CustomTestStringConvertible {
+        case fake, live
+        var testDescription: String { rawValue }
+    }
+
+    let token: String
+    let client: ClientInfo
+    let session: URLSession
+    /// Only for live runs: `PLEX_TEST_URL`.
+    let serverURL: URL?
+    /// Kept for the test's duration: it stops answering once released.
+    let fake: FakePlexServer?
+
+    var isLive: Bool { fake == nil }
+
+    /// The fake always; the real account too when it is available and `live` allows it.
+    static func modes(live: Bool = true) -> [Mode] {
+        live && LiveSession.current != nil ? [.fake, .live] : [.fake]
+    }
+
+    static func make(_ mode: Mode) throws -> PlexTestAccount {
+        switch mode {
+        case .fake:
+            let fake = try FakePlexServer()
+            return PlexTestAccount(token: fake.accountToken, client: PlexFixtures.client, session: fake.session, serverURL: nil, fake: fake)
+        case .live:
+            let live = try #require(LiveSession.current, "no live Plex session")
+            return PlexTestAccount(token: live.token, client: live.client, session: .shared, serverURL: live.serverURL, fake: nil)
+        }
+    }
+
+    var accountAPI: PlexAccountAPI { PlexAccountAPI(client: client, session: session) }
+
+    /// The account's own server (else the first it can use), connected as the app connects.
+    func backend(pageSize: Int = 200) async throws -> PlexServerAPI {
+        let servers = try await accountAPI.servers(token: token)
+        let server = try #require(servers.first(where: \.owned) ?? servers.first, "account has no servers")
+        let connection: ServerConnection
+        if let serverURL {
+            connection = ServerConnection(server: server, baseURL: serverURL, kind: .remote, latency: .zero)
+        } else {
+            connection = try await ServerConnector(client: client, session: session).connect(to: server)
+        }
+        return PlexServerAPI(connection: connection, accountToken: token, client: client, session: session, pageSize: pageSize)
+    }
+
+    /// Saves a live response as a fixture under `RECORD=1`; never the fake's.
+    func record(_ api: PlexServerAPI, _ request: PlexRequest, as path: String) async throws {
+        guard isLive, LiveSession.recording else { return }
+        try LiveSession.record(try await api.http.data(for: request), as: path)
+    }
 }
