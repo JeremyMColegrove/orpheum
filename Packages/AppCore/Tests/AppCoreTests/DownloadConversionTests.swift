@@ -185,6 +185,19 @@ import Testing
         #expect(try Data(contentsOf: try #require(manager.localFile(for: alien.id))) == file)
     }
 
+    /// An answer that can't be read is tried a few times, then shown as a failure, rather than
+    /// waiting for the server forever.
+    @Test func anUnreadableConvertedDescriptionFailsAfterAFewTries() async throws {
+        server.state.withLock { $0.convertedMediaError = .decoding(underlying: "test") }
+        let manager = try manager(FakeTransport(file: file))
+        await manager.start()
+        manager.download([alien], quality: Self.hd)
+        #expect(await eventually { server.state.withLock { $0.conversionRequests.count } == 1 })
+        server.setConversion("c1", .ready)
+        #expect(await eventually { status(manager, alien)?.isFailed == true })
+        #expect(status(manager, alien) == .failed(DownloadFailure(code: "DL-RETRY", message: "Couldn't download this after several tries.")))
+    }
+
     @Test func removingAConvertingDownloadStopsTheConversion() async throws {
         let manager = try manager(FakeTransport(file: file))
         await manager.start()

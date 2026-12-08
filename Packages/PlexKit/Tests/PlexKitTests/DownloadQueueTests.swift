@@ -56,6 +56,23 @@ struct DownloadQueueTests {
         #expect(version.duration == 42.976)
     }
 
+    /// A movie's decision carries the title's fields in other shapes than the library's
+    /// (`UltraBlurColors` a list, `librarySectionID` a string): they mustn't stop its media being read.
+    @Test func readsAMoviesConvertedDescription() throws {
+        let json = """
+        {"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"20","key":"/library/metadata/20","type":"movie","title":"Film",
+          "librarySectionID":"1","UltraBlurColors":[{"topLeft":"112233","topRight":"445566","bottomLeft":"778899","bottomRight":"aabbcc"}],
+          "Media":[{"id":"9001","videoProfile":"high","audioChannels":2,"audioCodec":"aac","bitrate":3500,"container":"mp4",
+            "duration":889093,"height":720,"width":1280,"videoCodec":"h264","videoFrameRate":"24p","videoResolution":"720",
+            "Part":[{"id":"9001","bitrate":3500,"container":"mp4","duration":889093,"decision":"transcode",
+              "Stream":[{"id":"1","streamType":1,"codec":"h264","bitrate":3300,"frameRate":24,"height":720,"width":1280,"decision":"transcode"},
+                        {"id":"2","streamType":2,"codec":"aac","channels":2,"bitrate":192,"decision":"transcode"}]}]}]}]}}
+        """
+        let version = try PlexServerAPI.convertedMedia(from: Data(json.utf8), fileKey: "/downloadQueue/2/item/9/media", fallbackID: "x")
+        #expect(version.container == "mp4" && version.videoCodec == "h264" && version.bitrate == 3500)
+        #expect(version.parts.first?.streams.map(\.codec) == ["h264", "aac"])
+    }
+
     @Test func asksForAWholeFileAtTheChosenQuality() {
         let item = ItemID(serverID: "s", key: "10")
         func query(_ quality: DownloadQuality) -> [String: String] {

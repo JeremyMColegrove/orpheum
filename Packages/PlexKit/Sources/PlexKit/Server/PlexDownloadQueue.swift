@@ -42,19 +42,20 @@ extension PlexServerAPI {
         return try Self.convertedMedia(from: data, fileKey: "/downloadQueue/\(queue)/item/\(item)/media", fallbackID: id)
     }
 
-    /// The decision's parts have no `key` (verified), so they are read on their own, addressed by
-    /// the converted file's own path.
+    /// Only `Media` is read: the title's own fields come in other shapes here than in the library
+    /// (`UltraBlurColors` is a list, verified). The decision's parts have no `key` (verified), so
+    /// they are read on their own, addressed by the converted file's own path.
     static func convertedMedia(from data: Data, fileKey: String, fallbackID: String) throws -> MediaVersion {
         let decoder = JSONDecoder()
-        let response: ContainerResponse<MetadataContainer>
+        let response: ContainerResponse<DecisionMediaContainer>
         let parts: ContainerResponse<DecisionPartsContainer>
         do {
-            response = try decoder.decode(ContainerResponse<MetadataContainer>.self, from: data)
+            response = try decoder.decode(ContainerResponse<DecisionMediaContainer>.self, from: data)
             parts = try decoder.decode(ContainerResponse<DecisionPartsContainer>.self, from: data)
         } catch {
             throw MediaError.decoding(underlying: String(describing: error))
         }
-        guard let media = (response.MediaContainer.Metadata ?? []).compactValues().first?.Media?.compactValues().first else {
+        guard let media = response.MediaContainer.Metadata?.first?.Media?.compactValues().first else {
             throw MediaError.decoding(underlying: "no media in the conversion's decision")
         }
         var version = media.version(fallbackID: fallbackID)
@@ -180,6 +181,11 @@ struct DownloadQueueItemDTO: Decodable {
             return .converting(progress: min(1, max(0, progress)))
         }
     }
+}
+
+struct DecisionMediaContainer: Decodable {
+    struct Metadata: Decodable { let Media: [Failable<MediaDTO>]? }
+    let Metadata: [Metadata]?
 }
 
 struct DecisionPartsContainer: Decodable {

@@ -279,7 +279,8 @@ Details in docs/playback-architecture.md.
   file. The list is what counts after a relaunch or crash: bytes past it are cut, a request the
   system still runs is kept, a finished file that vanished becomes a failure to retry.
 - **Sorting failures:** no network, or only cellular with cellular off: wait, and carry on when it
-  changes. Server errors: retry after 2 s doubling to 5 min, failing after 10 in a row. A server
+  changes. Server errors, and answers that can't be read: retry after 2 s doubling to 5 min,
+  failing after 10 in a row (`DL-RETRY`). A server
   that can't be reached is waited for without limit. 404 (`DL-404`), 403 (`DL-403`), no file
   (`DL-NOFILE`), an online extra (`DL-UNSUPPORTED`), a conversion the server couldn't
   make (`DL-CONVERT`), a full or failing disk (waits for space /

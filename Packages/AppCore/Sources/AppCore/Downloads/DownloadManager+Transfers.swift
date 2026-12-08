@@ -107,6 +107,9 @@ extension DownloadManager {
                 fail(id, code: "DL-404", message: "This title is no longer on its server.")
             case .unsupported:
                 fail(id, code: "DL-UNSUPPORTED", message: "This title can't be downloaded.")
+            case .decoding:
+                // An answer we can't read won't change by waiting: a few tries, then a visible failure.
+                retry(id, reason: .retry)
             default:
                 // The server can't be reached or answered badly: try again later.
                 retry(id, reason: .server)

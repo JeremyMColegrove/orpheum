@@ -24,6 +24,8 @@ final class FakeLibraryServer: MediaServerBackend, @unchecked Sendable {
         var conversionRequests: [ConversionRequest] = []
         var conversions: [String: ConversionState] = [:]
         var removedConversions: [String] = []
+        /// Thrown when the finished conversion's description is read.
+        var convertedMediaError: MediaError?
         /// Listings wait for `release()` while set.
         var hold = false
     }
@@ -272,6 +274,7 @@ extension FakeLibraryServer {
         return found
     }
     func convertedMedia(_ id: String) async throws -> MediaVersion {
+        if let error = state.withLock({ $0.convertedMediaError }) { throw error }
         var version = MediaVersion(id: "converted-\(id)")
         version.container = "mp4"
         version.videoCodec = "h264"
