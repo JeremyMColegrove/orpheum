@@ -8,6 +8,8 @@ import os
 
 // Opening, installing and discarding streams for the quality switcher.
 extension PlaybackSession: QualitySwitchHost {
+    var networkEstimate: Double? { lastMeasuredSpeed?() }
+
     func reopen(at quality: StreamQuality, from position: TimeInterval) async throws -> TimeInterval {
         let old = player
         let started = ContinuousClock.now
@@ -26,11 +28,11 @@ extension PlaybackSession: QualitySwitchHost {
     /// Opens the current file at `quality` from `position` with the current tracks and makes it
     /// the player, once in step with the playing one (`catchUp`; at once if that is paused).
     private func openStream(_ quality: StreamQuality, at position: TimeInterval) async throws {
-        if quality.isOriginal {
-            guard let facts, let player else { return }
-            let selection = currentSelection
-            let plan = PlaybackPlanner.plan(facts, environment: plannerEnvironment, preferences: plannerPreferences, choice: selection)
-            try await open(plan, at: position, selection: selection, subtitleOffset: player.subtitleOffset, keepCurrent: true)
+        if let file = directFile(for: quality) {
+            guard let player else { return }
+            let selection = self.selection(for: file)
+            let plan = PlaybackPlanner.plan(file.facts, environment: plannerEnvironment, preferences: plannerPreferences, choice: selection)
+            try await open(plan, at: position, selection: selection, subtitleOffset: player.subtitleOffset, keepCurrent: true, file: file)
             if let previous = swapTranscode(nil) { await backend.stopTranscode(previous) }
         } else {
             try await openTranscoded(quality, at: position, audio: selectedAudio, subtitle: selectedSubtitle)
@@ -39,7 +41,8 @@ extension PlaybackSession: QualitySwitchHost {
 
     func openStandby(_ quality: StreamQuality, at position: TimeInterval,
                      created: (any PlayerAdapter) -> Void) async throws -> StandbyStream {
-        guard let part, let facts else { throw SessionError.noPlayableVersion }
+        let direct = directFile(for: quality)
+        guard let part = direct?.part ?? self.part, let facts = direct?.facts ?? self.facts else { throw SessionError.noPlayableVersion }
         let audio = selectedAudio
         let subtitle = selectedSubtitle
         let offset = player?.subtitleOffset ?? 0
@@ -48,8 +51,8 @@ extension PlaybackSession: QualitySwitchHost {
         do {
             let source: PlaybackSource
             do {
-                if quality.isOriginal {
-                    source = try await backend.playbackSource(for: part)
+                if let direct {
+                    source = try await self.source(for: direct)
                 } else {
                     let request = try transcodeRequest(quality, at: position, audio: audio, subtitle: subtitle)
                     source = try await convertedSource(request)
@@ -63,10 +66,10 @@ extension PlaybackSession: QualitySwitchHost {
             // when one can't open it), a conversion in AVPlayer, then MPV.
             var environment = plannerEnvironment
             var conversionEngines = [EngineChoice.avPlayer, .mpv].filter { environment.device.engines.contains($0) }
-            let selection = currentSelection
+            let selection = direct.map { self.selection(for: $0) } ?? currentSelection
             let preferences = plannerPreferences
             func nextAttempt() -> EngineAttempts.Attempt? {
-                if quality.isOriginal {
+                if direct != nil {
                     guard !environment.device.engines.isEmpty else { return nil }
                     let plan = PlaybackPlanner.plan(facts, environment: environment, preferences: preferences, choice: selection)
                     return EngineAttempts.Attempt(engine: plan.engine, plan: plan)
@@ -74,7 +77,7 @@ extension PlaybackSession: QualitySwitchHost {
                 return conversionEngines.isEmpty ? nil : EngineAttempts.Attempt(engine: conversionEngines.removeFirst())
             }
             guard let first = nextAttempt() else { throw SessionError.playback(.unsupported("no engine for this stream")) }
-            let sidecars = quality.isOriginal ? sidecars(for: part) : []
+            let sidecars = direct != nil ? sidecars(for: part) : []
             let (next, opened) = try await attempts.open(
                 first, startAt: position,
                 source: { PlayerSource(source: source, sidecarSubtitles: sidecars, plan: $0.plan, videoAspectRatio: videoAspectRatio,
@@ -95,7 +98,8 @@ extension PlaybackSession: QualitySwitchHost {
             try Task.checkCancellation()
             if let plan {
                 // A conversion has its tracks burned in; the original gets the chosen ones.
-                if let audio { selectAudioTrack(audio, on: next) }
+                // Only a track this file has (a downloaded copy has its own).
+                if let audio, part.streams.contains(where: { $0.id == audio.id }) { selectAudioTrack(audio, on: next) }
                 next.setSubtitleOffset(offset)
                 let offered = part.streams.filter { $0.kind == .subtitle && plan.subtitles.offered.contains($0.id) }
                 do {
@@ -112,7 +116,7 @@ extension PlaybackSession: QualitySwitchHost {
             // Loads ahead while it waits paused, so it takes over with buffer behind it
             // (`QualitySwitcher.handoverBuffer`); set to its own amount once it does.
             next.setForwardBuffer(QualitySwitcher.reactiveBuffer)
-            return StandbyStream(quality: quality, player: next, plan: plan, transcode: transcode,
+            return StandbyStream(quality: quality, part: part, player: next, plan: plan, transcode: transcode,
                                  playSessionID: source.playSessionID, events: heldEvents(of: next))
         } catch {
             standby?.stop()
@@ -142,10 +146,11 @@ extension PlaybackSession: QualitySwitchHost {
         if let length = next.duration { duration = length }
         if !next.chapters.isEmpty { fileChapters = next.chapters }
         subtitle = nil
-        if let part {
-            let offered = standby.plan.map { Set($0.subtitles.offered) }
-            subtitleStreams = part.streams.filter { $0.kind == .subtitle && offered?.contains($0.id) != false }
-        }
+        // The new stream's tracks: a downloaded copy's own, else the original's (a conversion's).
+        let part = standby.part
+        let offered = standby.plan.map { Set($0.subtitles.offered) }
+        audioStreams = part.streams.filter { $0.kind == .audio }
+        subtitleStreams = part.streams.filter { $0.kind == .subtitle && offered?.contains($0.id) != false }
         // Its events from here on; the backlog has been dropped (`StandbyEvents`).
         eventTask?.cancel()
         seeks.playerChanged()

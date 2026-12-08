@@ -6,12 +6,12 @@ import SwiftUI
 /// A title page's Download button: Download, then the download's progress, then Downloaded; once
 /// started, a menu to pause, resume or remove it. Absent where downloads aren't offered (Apple TV).
 ///
-/// Video asks which quality to keep, in the system's dialog; music follows the Space Saver setting.
+/// Video offers its qualities as a menu (a dialog shows only three actions on the Mac); music
+/// follows the Space Saver setting.
 struct DownloadButton: View {
     let item: MediaItem
     @Environment(LibraryModel.self) private var library
     @Environment(\.openRoute) private var openRoute
-    @State private var asksQuality = false
 
     static func isDownloadable(_ item: MediaItem) -> Bool {
         [.movie, .episode, .show, .season, .album, .artist, .track].contains(item.type)
@@ -26,14 +26,20 @@ struct DownloadButton: View {
         if library.downloads != nil, Self.isDownloadable(item) {
             let summary = library.downloadSummary(for: item)
             if summary.isEmpty, !summary.hasOnlyFailures {
-                Button {
-                    if Self.isVideo(item) { asksQuality = true } else { Task { await library.download(item) } }
-                } label: {
-                    Label("Download", systemImage: "arrow.down.circle")
+                if Self.isVideo(item) {
+                    GlassMenu {
+                        DownloadQualityChoices(item: item)
+                    } label: {
+                        Label("Download", systemImage: "arrow.down.circle")
+                    }
+                    .help("Keep a copy on this device; lower qualities are converted by the server first")
+                } else {
+                    Button { Task { await library.download(item) } } label: {
+                        Label("Download", systemImage: "arrow.down.circle")
+                    }
+                    .actionButton(.secondary)
+                    .help("Keep a copy on this device to listen without a connection")
                 }
-                .actionButton(.secondary)
-                .help("Keep a copy on this device to watch or listen without a connection")
-                .downloadQualityDialog(item, isPresented: $asksQuality)
             } else {
                 GlassMenu {
                     DownloadActions(item: item, summary: summary)
@@ -89,6 +95,13 @@ struct DownloadActions: View {
                 if isContainer {
                     // Adds only what isn't downloaded yet (new episodes, songs left out).
                     DownloadStartItems(item: item, title: DownloadButton.isVideo(item) ? "Download All Episodes" : "Download All Songs")
+                } else if DownloadButton.isVideo(item) {
+                    // Another quality replaces this copy once it is complete.
+                    Menu {
+                        DownloadQualityChoices(item: item)
+                    } label: {
+                        Label("Change Quality", systemImage: "slider.horizontal.3")
+                    }
                 }
                 Button(role: .destructive) { Task { await library.removeDownloads(of: item) } } label: {
                     Label(summary.isComplete ? "Remove Download" : "Cancel Download", systemImage: "trash")
@@ -135,33 +148,28 @@ private struct DownloadStartItems: View {
     }
 }
 
-/// One button per quality `item` can be downloaded at, each with its likely size.
+/// One button per quality `item` can be downloaded at, each with its likely size, under a heading
+/// that says what a lower quality means.
 private struct DownloadQualityChoices: View {
     let item: MediaItem
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
-        ForEach(library.downloadChoices(for: item)) { choice in
-            Button(DownloadText.choice(choice)) { Task { await library.download(item, quality: choice.quality) } }
-        }
-    }
-}
-
-extension View {
-    /// The system's dialog asking which quality to download a video at.
-    func downloadQualityDialog(_ item: MediaItem, isPresented: Binding<Bool>) -> some View {
-        confirmationDialog("Download Quality", isPresented: isPresented, titleVisibility: .visible) {
-            DownloadQualityChoices(item: item)
-        } message: {
-            Text(DownloadButton.qualityMessage(item))
+        let downloaded = library.downloadedQuality(of: item.id)
+        Section(DownloadButton.qualityHeading(item)) {
+            ForEach(library.downloadChoices(for: item)) { choice in
+                Button(DownloadText.choice(choice) + (choice.quality == downloaded ? " (Downloaded)" : "")) {
+                    Task { await library.download(item, quality: choice.quality) }
+                }
+            }
         }
     }
 }
 
 extension DownloadButton {
-    static func qualityMessage(_ item: MediaItem) -> String {
-        let lower = "Lower qualities are converted by the server first and take less space."
-        guard item.type == .show || item.type == .season else { return lower }
-        return "\(lower) Sizes are per hour; episodes already at or below the quality chosen download as they are."
+    /// Lower qualities are made by the server first; a show's sizes are per hour, and episodes
+    /// already small enough download as they are.
+    static func qualityHeading(_ item: MediaItem) -> String {
+        item.type == .show || item.type == .season ? "Quality (sizes per hour)" : "Quality"
     }
 }

@@ -251,10 +251,11 @@ Details in docs/playback-architecture.md.
 - **Music: one setting, Original or Space Saver.** Space Saver converts lossless songs (FLAC,
   ALAC, WAV, AIFF) to AAC 256 kbps; songs already in a lossy format download as they are. No
   question per download.
-- **Video: asked per download, not a setting.** Each title's choices differ, so Download opens
-  the system's dialog (`confirmationDialog`) listing Original and the lower steps for that file
-  (`StreamQuality.choices(forFileBitrate:)`), each with its estimated size (the original's from
-  its file, a lower step's from bitrate × length). Context menus offer the same list as a submenu.
+- **Video: asked per download, not a setting.** Each title's choices differ, so Download is a
+  menu listing Original and the lower steps for that file (`StreamQuality.choices(forFileBitrate:)`),
+  each with its estimated size (the original's from its file, a lower step's from bitrate × length).
+  The More menu and context menus offer the same list as a submenu. Not `confirmationDialog`: on
+  the Mac it shows only three actions, and a choice past the third does nothing.
   A show or season asks once for all its episodes, with sizes per hour; an episode already at or
   below the chosen bitrate downloads as the original (`DownloadQuality.effective`), decided once
   its details are read.
@@ -272,6 +273,13 @@ Details in docs/playback-architecture.md.
 - **The saved copy describes the downloaded file**, from the queue item's decision, so the
   planner plans for what is on disk. Its part keeps the original part's ID, which is how the
   local file is found when it plays. A converted file is `.mp4` (`.m4a` for music).
+- **Sidecar subtitles are kept beside the download** (`Subtitles/<download>/<stream>.<format>`),
+  fetched with its artwork, and played from there in place of the server's, online or not. A
+  converted copy still lists them (the conversion doesn't carry them). Embedded subtitles stay
+  in an original download; a converted copy loses them, as the server doesn't hand them out on
+  their own (`docs/plex-api-notes.md`). Nothing is burned in, and the conversion keeps the
+  default audio track: extra tracks would each need their own conversion, and the players can't
+  play a separate audio file with the video. The original keeps every track.
 - **Its own list, not the cache:** `DownloadStore` (LibraryStore) is a separate database in
   Application Support beside the files. The library cache is rebuilt whenever it's damaged or
   from a newer version; the list says which files are ours, so it never is.
@@ -287,12 +295,36 @@ Details in docs/playback-architecture.md.
   `DL-DISK`) and a vanished file (`DL-MISSING`) are shown in the history with their code.
 - **Two videos and four songs at once**, oldest first. A show, season, album or artist expands to
   its episodes or songs, each its own download.
+- **One copy per title, at the quality asked for.** Asking for another quality (Change Quality,
+  or Download again) stops a download under way; a finished copy plays on until the new one is
+  complete, which then replaces it. Asking for the quality already kept does nothing.
+- **A downloaded video is a quality step, not a replacement.** Playing is only a choice of source
+  per step: Original from the server (or the device, when the original was downloaded), lower
+  steps from the server's conversions, and the downloaded step from its file, planned from its
+  own description. The quality list (`StreamQuality.playChoices`) ends at the downloaded step,
+  marked "(Downloaded)": nothing below it is offered, since it plays without the network. A
+  downloaded original is the only step. Without the server, only the downloaded step.
+- **The quality setting behaves as without a download:** Auto starts on the best the connection
+  carries and moves as usual; the downloaded step needs no bandwidth, so it is Auto's floor (it
+  falls back there and never steps down from it), and while it plays Auto judges a climb by the
+  server's last measured speed, kept current by `ConnectionWatch`. Without Auto, the original, as
+  always; the downloaded step when chosen, or when the server can't be reached.
+- **Background connection checks (`ConnectionWatch`):** while the downloaded step plays, nothing
+  streams to measure the connection, so a 1 MB download every so often does (after 30 s,
+  doubling to every 5 min; at once, starting over, when the device's network changes). Only with
+  Auto on and a step above to climb to. Never in Low Data Mode; on cellular only with "Downloads
+  over cellular" on, and half as often. A play that started without its server tries it again on
+  the same schedule (in any mode); once reached, the server's own details replace the saved ones
+  (`PlaybackSession.serverReturned`), so its steps are offered and planned for while the copy
+  plays on. A converted copy keeps only the tracks it was made
+  with (one audio, no subtitles), so while it plays those are the choices.
 - **Local first:** `LibraryModel.playbackBackend` puts a server's downloads in front of it
-  (`LocalFirstBackend`): a downloaded part plays from its file, a downloaded title opens from its
-  saved details when the server isn't connected (no waiting for a connection), and with the server
-  connected its details win except for the media, which is the file's. Auto quality is off for a
-  file on the device. Progress of a downloaded title played offline isn't sent yet, and isn't
-  warned about.
+  (`LocalFirstBackend`): it offers each downloaded video to the session (`localCopy`), plays a
+  downloaded original or song from its file in place of the server's, and opens a downloaded title
+  from its saved details when the server isn't connected (no waiting for a connection). With the
+  server connected, its details win, the media included (a song's excepted: it plays from its file,
+  so it is described as that file). Progress of a downloaded title played offline isn't sent yet,
+  and isn't warned about.
 - **Marked and filtered:** a downloaded title shows a small arrow-in-circle (`DownloadedMark`) on
   its artwork or beside its song title; a show, season, album or artist shows it while it holds
   one. The library's `downloadedIDs` (titles plus their parents) drives the marks, `canPlay` and the

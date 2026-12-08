@@ -48,8 +48,8 @@ public final class DownloadManager {
     let allowsCellular: @MainActor () -> Bool
     let policy: Policy
     let now: () -> Date
-    /// Fetches an image to keep with a download; nil when it can't.
-    let fetchArtwork: @Sendable (URL) async -> Data?
+    /// Fetches an image or a subtitle to keep with a download; nil when it can't.
+    let fetchFile: @Sendable (URL) async -> Data?
 
     /// Downloads with a request out (or being prepared).
     var inFlight: Set<String> = []
@@ -66,13 +66,15 @@ public final class DownloadManager {
     @ObservationIgnored var saving: Task<Void, Never>?
     /// Artwork files being fetched, so titles sharing a picture (an album's songs) fetch it once.
     @ObservationIgnored var fetchingArtwork: Set<String> = []
+    /// Subtitle files being fetched, so a download asked for again doesn't fetch them twice.
+    @ObservationIgnored var fetchingSubtitles: Set<String> = []
     private var started = false
 
     static let logger = Logger(subsystem: AppLog.subsystem, category: "AppCore.Downloads")
 
     init(store: DownloadStore, files: DownloadFiles, transport: any DownloadTransport, network: any NetworkConditions,
          policy: Policy = Policy(), now: @escaping () -> Date = Date.init,
-         fetchArtwork: @escaping @Sendable (URL) async -> Data? = DownloadManager.fetchArtwork,
+         fetchFile: @escaping @Sendable (URL) async -> Data? = DownloadManager.fetchFile,
          allowsCellular: @escaping @MainActor () -> Bool,
          backend: @escaping @MainActor (String) async throws -> any MediaServerBackend) {
         self.store = store
@@ -81,7 +83,7 @@ public final class DownloadManager {
         self.network = network
         self.policy = policy
         self.now = now
-        self.fetchArtwork = fetchArtwork
+        self.fetchFile = fetchFile
         self.allowsCellular = allowsCellular
         self.backend = backend
     }
@@ -141,11 +143,20 @@ public final class DownloadManager {
 
     // MARK: Asking
 
-    /// Downloads each playable item (movies, episodes, songs) not already downloaded or downloading.
+    /// Downloads each playable item (movies, episodes, songs) not already downloaded or downloading
+    /// at `quality`. A title has one copy: asked for at another quality, a download still under
+    /// way stops, and a finished copy plays until the new one is complete, which then replaces it.
     public func download(_ items: [MediaItem], quality: DownloadQuality = .original) {
         let date = now()
         var seen = Set<ItemID>()
-        let wanted = items.filter { [.movie, .episode, .track].contains($0.type) && record(for: $0.id) == nil && seen.insert($0.id).inserted }
+        let wanted = items.filter { item in
+            guard [.movie, .episode, .track].contains(item.type), seen.insert(item.id).inserted else { return false }
+            guard let existing = record(for: item.id) else { return true }
+            return existing.quality != quality && existing.quality != quality.effective(for: item)
+        }
+        for item in wanted {
+            if let existing = record(for: item.id), existing.status != .completed { remove(existing.id) }
+        }
         let new = wanted.map { item in
             let part = item.media.first?.parts.first
             return DownloadRecord(detail: MediaItemDetail(item: item), partID: nil, quality: quality,

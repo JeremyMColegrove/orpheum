@@ -28,13 +28,16 @@ public final class PlaybackSession {
     public private(set) var detail: MediaItemDetail?
     public private(set) var version: MediaVersion?
     public private(set) var part: MediaPart?
+    /// The version's copy on this device, when it was downloaded: one step of `qualityChoices`,
+    /// played from its file (`directFile(for:)`).
+    public private(set) var localCopy: LocalCopy?
     public internal(set) var engine: EngineChoice?
     /// How the current file plays: engine, Dolby Vision/HDR handling, audio mode, notes (stats overlay).
     public internal(set) var plan: PlaybackPlan?
     /// Engines that failed to open the current part before `engine` did, and why, in order
     /// (stats overlay: a fallback must never be silent).
     public private(set) var engineFailures: [(engine: EngineChoice, error: PlaybackError)] = []
-    public private(set) var audioStreams: [MediaStream] = []
+    public internal(set) var audioStreams: [MediaStream] = []
     /// Only the subtitles the current engine can show (`SubtitlePolicy`).
     public internal(set) var subtitleStreams: [MediaStream] = []
     public internal(set) var selectedAudio: MediaStream?
@@ -147,6 +150,9 @@ public final class PlaybackSession {
     /// Awaited once a file is open, before it first plays: the app waits there for the TV to
     /// finish changing mode (`DisplaySwitchGate.settled` in AppCore), so the film doesn't start into a black screen.
     public var beforeFirstPlay: (@MainActor () async -> Void)?
+    /// The connection to the server as last measured (bits per second), for Auto while a
+    /// downloaded copy plays and measures nothing.
+    public var lastMeasuredSpeed: (@MainActor () -> Double?)?
 
     let backend: any MediaServerBackend
     let attempts: EngineAttempts
@@ -254,6 +260,7 @@ public final class PlaybackSession {
         self.detail = detail
         self.version = version
         self.part = part
+        localCopy = backend.localCopy(of: detail.item.id).flatMap { $0.originalPartID == part.id ? $0 : nil }
         prompts = MarkerPrompts(markers: detail.markers, next: next, autoSkip: preferences.autoSkip,
                                 autoplayNext: preferences.autoplayNext)
         switcher.reset(auto: preferences.autoQuality)
@@ -294,7 +301,21 @@ public final class PlaybackSession {
         duration = detail.item.duration
         seeks.beginOpening(at: position)
         defer { seeks.endOpening(opened: player != nil) }
-        if !preferences.startQuality.isOriginal {
+        if let file = downloadedFile(preferences.startQuality) {
+            // The downloaded step: its own file, planned as it is, with the remembered tracks it has.
+            let localSelection = Self.remembered(preferences, audio: file.part.streams.filter { $0.kind == .audio },
+                                                 subtitles: file.part.streams.filter { $0.kind == .subtitle })
+            let localPlan = PlaybackPlanner.plan(file.facts, environment: environment, preferences: plannerPreferences, choice: localSelection)
+            do {
+                try await open(localPlan, at: position, selection: localSelection, subtitleOffset: preferences.subtitleOffset, file: file)
+                switcher.started(on: preferences.startQuality)
+                await playFromStart(opened: position)
+                switcher.startTicking()
+                return
+            } catch {
+                Self.logger.error("Couldn't start on the downloaded copy; playing the original: \(String(describing: error), privacy: .public)")
+            }
+        } else if !preferences.startQuality.isOriginal {
             // Straight onto the stream the connection carries, with the tracks the plan picked.
             let audio = audioStream(for: plan)
             let subtitle = plan.subtitles.streamID.flatMap { id in part.streams.first { $0.id == id } }
@@ -311,6 +332,24 @@ public final class PlaybackSession {
         try await open(plan, at: position, selection: selection, subtitleOffset: preferences.subtitleOffset)
         await playFromStart(opened: position)
         switcher.startTicking()
+    }
+
+    /// The server can be reached again, after a play that started without it on the downloaded copy:
+    /// its own `detail` of the title replaces the saved one, so its steps are offered (and planned
+    /// for, the original's bitrate included) while the copy plays on.
+    public func serverReturned(_ detail: MediaItemDetail) {
+        guard let copy = localCopy,
+              let version = detail.item.media.first(where: { $0.parts.contains { $0.id == copy.originalPartID } }),
+              let part = version.parts.first(where: { $0.id == copy.originalPartID }) else { return }
+        self.detail = detail
+        self.version = version
+        self.part = part
+        facts = MediaFacts(version: version, part: part)
+        // Asked again: without the server, the answer was unknown.
+        serverConverts = true
+        askedServerConverts = false
+        askServerConverts()
+        Self.logger.info("The server is back: offering its qualities beside the downloaded copy")
     }
 
     /// The remembered tracks found in this file; what isn't found is left to the preferences.
@@ -341,10 +380,12 @@ public final class PlaybackSession {
     /// thrown only when no engine is left (or the failure is the network's, which every engine shares).
     /// - Parameter keepCurrent: the current player plays on until the new one is open (a quality
     ///   switch), so a failure leaves it playing; otherwise it stops first.
+    /// - Parameter file: the file to open (default: the server's original, `directFile(for: .original)`).
     func open(_ plan: PlaybackPlan, at position: TimeInterval, selection: TrackSelection,
-                      subtitleOffset: Double, keepCurrent: Bool = false) async throws {
+                      subtitleOffset: Double, keepCurrent: Bool = false, file: DirectFile? = nil) async throws {
         do {
-            try await openEngine(plan, at: position, selection: selection, subtitleOffset: subtitleOffset, keepCurrent: keepCurrent)
+            guard let file = file ?? directFile(for: .original) else { throw SessionError.noPlayableVersion }
+            try await openEngine(plan, at: position, selection: selection, subtitleOffset: subtitleOffset, keepCurrent: keepCurrent, file: file)
         } catch {
             dropHeldEvents()
             // Nothing new opened: the output rate goes back to what the playing stream needs, or
@@ -359,12 +400,12 @@ public final class PlaybackSession {
     }
 
     private func openEngine(_ plan: PlaybackPlan, at position: TimeInterval, selection: TrackSelection,
-                            subtitleOffset: Double, keepCurrent: Bool) async throws {
-        guard let part, let facts else { throw SessionError.noPlayableVersion }
+                            subtitleOffset: Double, keepCurrent: Bool, file: DirectFile) async throws {
+        let part = file.part, facts = file.facts
         if !keepCurrent { player?.stop() }
         let source: PlaybackSource
         do {
-            source = try await backend.playbackSource(for: part)
+            source = try await self.source(for: file)
         } catch let error as MediaError {
             throw SessionError.server(error)
         }
@@ -525,6 +566,8 @@ public final class PlaybackSession {
         if !player.chapters.isEmpty { fileChapters = player.chapters }
         subtitle = nil
         let offered = Set(plan.subtitles.offered)
+        // The tracks of the file playing: the original's, or a downloaded copy's own.
+        audioStreams = part.streams.filter { $0.kind == .audio }
         subtitleStreams = part.streams.filter { $0.kind == .subtitle && offered.contains($0.id) }
         let audio = audioStream(for: plan)
         if let audio { selectAudioTrack(audio, on: player) }

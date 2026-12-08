@@ -9,6 +9,9 @@ public struct PlaybackFactory: Sendable {
     let makePlayer: @MainActor @Sendable (EngineChoice) throws -> any PlayerAdapter
     /// Measures the connection before a title starts (nil: don't). Tests pass a fake.
     let measureSpeed: (@Sendable (PlaybackSource) async -> Double?)?
+    /// Measures it in the background while nothing streams (`ConnectionWatch`): smaller and
+    /// shorter, as it repeats (nil: don't). Tests pass a fake.
+    let probeSpeed: (@Sendable (PlaybackSource) async -> Double?)?
     /// Watches this device's network to forget speeds when it changes (off in tests).
     let watchesNetwork: Bool
     /// Starts the media services at launch so the first play doesn't (nothing in tests).
@@ -19,12 +22,14 @@ public struct PlaybackFactory: Sendable {
     init(environment: @escaping @MainActor @Sendable () async -> PlaybackEnvironment,
          makePlayer: @escaping @MainActor @Sendable (EngineChoice) throws -> any PlayerAdapter,
          measureSpeed: (@Sendable (PlaybackSource) async -> Double?)? = { await NetworkEstimates.measure($0) },
+         probeSpeed: (@Sendable (PlaybackSource) async -> Double?)? = { await NetworkEstimates.measure($0, seconds: 1, bytes: 1 << 20) },
          watchesNetwork: Bool = true,
          warmUp: @escaping @Sendable () async -> Void = {},
          makeMusicOutput: @escaping @MainActor @Sendable () -> any MusicOutput = { MusicEngine() }) {
         self.environment = environment
         self.makePlayer = makePlayer
         self.measureSpeed = measureSpeed
+        self.probeSpeed = probeSpeed
         self.watchesNetwork = watchesNetwork
         self.warmUp = warmUp
         self.makeMusicOutput = makeMusicOutput

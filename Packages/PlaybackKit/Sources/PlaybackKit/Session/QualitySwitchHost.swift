@@ -7,6 +7,8 @@ import os
 /// A stream opened paused, ready to take over from the session's player (a seamless switch).
 struct StandbyStream {
     let quality: StreamQuality
+    /// The part it plays: a downloaded copy's own, else the original's.
+    let part: MediaPart
     let player: any PlayerAdapter
     /// The original: the plan it was opened with; nil for a conversion.
     let plan: PlaybackPlan?
@@ -38,6 +40,13 @@ protocol QualitySwitchHost: AnyObject {
     var qualityChoices: [StreamQuality] { get }
     /// The file's bitrate in kbps, when known.
     var fileBitrate: Int? { get }
+    /// The step downloaded to this device (played from its file, needing no connection).
+    var downloadedQuality: StreamQuality? { get }
+    /// `quality` opens a file as it is (the original or the download), not a server conversion.
+    func isDirect(_ quality: StreamQuality) -> Bool
+    /// The connection's speed as last measured on this server (bits per second): a downloaded copy
+    /// playing measures none, and Auto still needs it to judge a climb.
+    var networkEstimate: Double? { get }
     /// Reopens the current file at `quality` from `position` with the current tracks, makes it the
     /// player and plays it. The current player plays until then, and on any failure plays on.
     /// Returns how long opening took (seconds), before getting in step with the playing stream.

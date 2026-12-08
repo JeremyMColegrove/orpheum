@@ -58,6 +58,8 @@ public final class PlayerModel: Identifiable {
     /// The server's scrubber pictures for the current file, once downloaded.
     private let thumbnails = ScrubThumbnails()
     @ObservationIgnored private var speedTask: Task<Void, Never>?
+    /// While the downloaded copy plays: the connection kept measured, the server tried again.
+    @ObservationIgnored private var connectionWatch: ConnectionWatch?
     /// Control Center's Now Playing and its commands; the screen kept awake while playing.
     @ObservationIgnored private let system = SystemPlayback()
     private let sleep = SleepTimerClock()
@@ -224,11 +226,13 @@ public final class PlayerModel: Identifiable {
         public var id: String { if case let .fixed(quality) = self { quality.id } else { "auto" } }
     }
 
-    /// The quality picker: Auto, Original, then the server's conversions below the file's bitrate.
-    /// Empty when the server doesn't convert: the original is all there is.
+    /// The quality picker: Auto, Original, the server's conversions below the file's bitrate, and
+    /// a downloaded copy's step (nothing below it). Empty when the original is all there is; a
+    /// download alone shows as its one step, so the player says it plays from the device.
     public var qualityOptions: [QualityOption] {
-        guard session?.serverConverts ?? true else { return [] }
-        return [.auto] + (session?.qualityChoices ?? [.original]).map { .fixed($0) }
+        let choices = session?.qualityChoices ?? [.original]
+        guard choices.count > 1 else { return session?.localCopy != nil ? choices.map { .fixed($0) } : [] }
+        return [.auto] + choices.map { .fixed($0) }
     }
     /// A quality chosen by hand shows as chosen at once, while it waits to take over.
     public var selectedQualityOption: QualityOption {
@@ -250,12 +254,20 @@ public final class PlayerModel: Identifiable {
         }
     }
 
-    /// "Auto (Original)", "8 Mbps · 1080p".
+    /// "Auto (Original)", "Original · 120 Mbps", "8 Mbps · 1080p (Downloaded)".
     public func title(for option: QualityOption) -> String {
         switch option {
         case .auto: "Auto (\(Self.qualityTitle(selectedQuality)))"
-        case let .fixed(quality): Self.qualityTitle(quality)
+        case let .fixed(quality): stepTitle(quality)
         }
+    }
+
+    /// A step of the list: the original with its bitrate, and the downloaded step marked.
+    func stepTitle(_ quality: StreamQuality) -> String {
+        var title = Self.qualityTitle(quality)
+        if quality.isOriginal, let kbps = session?.version?.bitrate { title += " · \(Self.bitrateTitle(kbps))" }
+        if quality == session?.downloadedQuality { title += " (Downloaded)" }
+        return title
     }
 
     /// The stream that will take over, shown underneath the playing one so its first frame is
@@ -285,8 +297,13 @@ public final class PlayerModel: Identifiable {
     /// "Original", "8 Mbps · 1080p".
     public nonisolated static func qualityTitle(_ quality: StreamQuality) -> String {
         guard let kbps = quality.maxBitrate else { return "Original" }
-        let rate = kbps >= 1000 ? "\(kbps / 1000) Mbps" : "\(kbps) kbps"
+        let rate = bitrateTitle(kbps)
         return quality.maxHeight.map { "\(rate) · \($0)p" } ?? rate
+    }
+
+    /// "8 Mbps", "700 kbps".
+    nonisolated static func bitrateTitle(_ kbps: Int) -> String {
+        kbps >= 1000 ? "\(kbps / 1000) Mbps" : "\(kbps) kbps"
     }
 
     /// After repeated stalls: "Playback keeps pausing to load. Switch to 8 Mbps · 1080p?"
@@ -408,19 +425,16 @@ public final class PlayerModel: Identifiable {
             session.outputRate = settings.matchSampleRate ? SystemOutputSampleRate.shared : nil
             session.onTrackChoice = { choice in settings.remember(choice, for: item) }
             session.beforeFirstPlay = { [displaySwitch] in await displaySwitch.settled() }
+            let server = request.item.serverID
+            session.lastMeasuredSpeed = { [library] in library.network.estimate(for: server) }
             session.onAutoplayNext = { [weak self] _ in
                 guard let self else { return }
                 // The sleep timer was set to stop here: the next episode doesn't start.
                 if self.sleepTimer == .endOfItem { self.sleepTimerFired() } else { self.playNext() }
             }
             var preferences = settings.playbackPreferences(for: item, system: .current)
-            if library.isDownloaded(item.id) {
-                // The file is on this device: nothing to measure or step down for.
-                preferences.autoQuality = false
-            } else {
-                preferences.startQuality = await signposter.interval("Start quality") {
-                    await startQuality(for: version ?? detail.item.media.first, preferences: preferences, backend: backend)
-                }
+            preferences.startQuality = await signposter.interval("Start quality") {
+                await startQuality(for: version ?? detail.item.media.first, preferences: preferences, backend: backend)
             }
             guard !closed else { return }
             // From here the session shows the position and takes seeks (also while it opens the file).
@@ -438,6 +452,7 @@ public final class PlayerModel: Identifiable {
             signposter.emitEvent("Player ready")
             thumbnails.load(backend: backend, part: session.part)
             watchSpeed(of: session, server: request.item.serverID)
+            watchConnection(of: session, backend: backend, server: request.item.serverID)
             watchSystemState()
         } catch {
             // Closed, or replaced by a newer load (Try Again, the next episode): not a failure.
@@ -488,13 +503,18 @@ public final class PlayerModel: Identifiable {
 
     // MARK: Connection speed
 
-    /// In Auto: min(what the connection carries, the title itself). The connection comes from what
-    /// earlier titles measured on this server, else a two-second download now. Without Auto: the original.
+    /// The step to start on, from the same list the player offers (`StreamQuality.playChoices`): a
+    /// downloaded copy is one of its steps. In Auto: the best the connection carries, the download
+    /// when nothing above it fits (or the server can't be reached). Without Auto: the original, or
+    /// the download when only it can play. The connection comes from what earlier titles measured
+    /// on this server, else a two-second download now.
     private func startQuality(for version: MediaVersion?, preferences: PlaybackSession.Preferences,
                               backend: any MediaServerBackend) async -> StreamQuality {
-        guard preferences.autoQuality, let version, let part = version.parts.first else { return .original }
-        let choices = StreamQuality.choices(forFileBitrate: version.bitrate)
-        guard choices.count > 1 else { return .original }
+        guard let version, let part = version.parts.first else { return .original }
+        let downloaded = backend.localCopy(of: request.item).flatMap { $0.originalPartID == part.id ? $0.quality : nil }
+        let choices = StreamQuality.playChoices(fileBitrate: version.bitrate, serverConverts: true,
+                                                canStream: backend.canStream, downloaded: downloaded)
+        guard preferences.autoQuality, choices.count > 1 else { return choices.first ?? .original }
         let server = request.item.serverID
         var estimate = library.network.estimate(for: server)
         if estimate == nil, let measure = library.playback.measureSpeed,
@@ -502,9 +522,43 @@ public final class PlayerModel: Identifiable {
             estimate = await measure(source)
             if let estimate { library.network.record(estimate, for: server) }
         }
-        let quality = AutoQuality.startQuality(estimate: estimate, choices: choices, fileBitrate: version.bitrate)
+        let quality = AutoQuality.startQuality(estimate: estimate, choices: choices, fileBitrate: version.bitrate, downloaded: downloaded)
         Self.logger.info("Starting on \(quality.id, privacy: .public) (connection \(estimate.map { String(format: "%.1f Mbps", $0 / 1_000_000) } ?? "unknown", privacy: .public))")
         return quality
+    }
+
+    /// While the downloaded copy plays, nothing measures the connection, so the watch does: a
+    /// short download now and then (Auto needs a current speed to climb), and the server tried
+    /// again if the play started without it, so its qualities are offered once it is back.
+    private func watchConnection(of session: PlaybackSession, backend: any MediaServerBackend, server: String) {
+        connectionWatch?.stop()
+        connectionWatch = nil
+        guard session.downloadedQuality != nil, let measure = library.playback.probeSpeed else { return }
+        let settings = library.settings
+        let watch = ConnectionWatch(serverID: server, estimates: library.network,
+                                    allowsCellular: { settings.downloadsOverCellular }, measure: measure)
+        let onDownload = { [weak session] in session.map { $0.quality == $0.downloadedQuality } ?? false }
+        watch.start(
+            needs: ConnectionWatch.Needs(
+                server: { onDownload() && !backend.canStream },
+                speed: { [weak session] in
+                    guard let session, onDownload(), session.isAutoQuality, backend.canStream else { return false }
+                    return session.qualityChoices.count > 1
+                }),
+            reconnect: { [weak self, weak session] in
+                guard let self, let session, let local = backend as? LocalFirstBackend,
+                      let reached = try? await self.library.backend(for: server) else { return false }
+                local.connect(reached)
+                if let detail = session.detail, let fresh = try? await local.item(detail.item.id) {
+                    session.serverReturned(fresh)
+                }
+                return true
+            },
+            source: { [weak session] in
+                guard let part = session?.part else { throw MediaError.notFound }
+                return try await backend.playbackSource(for: part)
+            })
+        connectionWatch = watch
     }
 
     /// While playing, what the engine measures keeps the server's estimate current (MPV's figure
@@ -809,6 +863,7 @@ public final class PlayerModel: Identifiable {
         loadTask?.cancel()
         thumbnails.cancel()
         speedTask?.cancel()
+        connectionWatch?.stop()
         sleep.cancel()
         system.stop()
         HangMonitor.shared.stop()

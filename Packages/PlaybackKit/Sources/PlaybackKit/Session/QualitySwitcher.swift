@@ -323,7 +323,7 @@ final class QualitySwitcher {
             openFailed(quality, error)
             throw error
         }
-        openTimes.record(opening, for: quality)
+        openTimes.record(opening, for: timing(quality))
         self.quality = quality
         applyForwardBuffer()
     }
@@ -333,12 +333,26 @@ final class QualitySwitcher {
     /// playing, or its buffer is unknown.
     func openLead(for quality: StreamQuality, on player: any PlayerAdapter) -> TimeInterval {
         guard player.state == .playing, let buffered = player.bufferedAhead, buffered.isFinite else { return 0 }
-        return max(0, min(openTimes.expected(for: quality) + Self.openMargin, buffered - Self.openBufferMargin))
+        return max(0, min(openTimes.expected(for: timing(quality)) + Self.openMargin, buffered - Self.openBufferMargin))
+    }
+
+    /// Opening times are kept for files and for conversions: a downloaded copy opens like the original.
+    private func timing(_ quality: StreamQuality) -> StreamQuality {
+        host?.isDirect(quality) == true ? .original : quality
+    }
+
+    /// The playing stream is the downloaded copy: on the device, it never runs dry.
+    private var playsDownload: Bool { quality == host?.downloadedQuality }
+
+    /// What the connection carries: as the playing stream measures it, or for a downloaded copy
+    /// (no network used), as last measured on this server.
+    private var connectionSpeed: Double? {
+        playsDownload ? host?.networkEstimate : host?.player?.networkSpeed
     }
 
     /// Short while Auto has lowered the stream, the engine's own (deep) otherwise.
     func applyForwardBuffer() {
-        host?.player?.setForwardBuffer(isAuto && !quality.isOriginal ? Self.reactiveBuffer : nil)
+        host?.player?.setForwardBuffer(isAuto && host?.isDirect(quality) == false ? Self.reactiveBuffer : nil)
     }
 
     // MARK: Stalls
@@ -356,8 +370,9 @@ final class QualitySwitcher {
     /// with the speed to spare (a server hiccup) still waits for the second.
     private func stepDownIfStalledOnASlowConnection() {
         guard isAuto, let host, stalls.isStalled(at: now()) else { return }
-        let speed = host.player?.networkSpeed
-        if let speed, speed > 0, let needed = AutoQuality.needed(quality, fileBitrate: host.fileBitrate), speed >= needed {
+        let speed = connectionSpeed
+        if let speed, speed > 0, let needed = AutoQuality.needed(quality, fileBitrate: host.fileBitrate, downloaded: host.downloadedQuality),
+           speed >= needed {
             return
         }
         let measured = speed.map { String(format: "%.1f Mbps", $0 / 1_000_000) } ?? "not measured"
@@ -368,17 +383,19 @@ final class QualitySwitcher {
     private func stallsCallForLowerQuality() {
         guard let host else { return }
         guard isAuto else { return suggestStepDown() }
+        auto.downloaded = host.downloadedQuality
         guard switchTask == nil,
               let lower = auto.stalled(at: now(), current: quality, choices: autoChoices,
-                                       fileBitrate: host.fileBitrate, speed: host.player?.networkSpeed) else { return }
+                                       fileBitrate: host.fileBitrate, speed: connectionSpeed) else { return }
         begin { [weak self] in try await self?.switchNow(to: lower) }
     }
 
     /// The best lower quality, by the same rule Auto steps down by (`AutoQuality.lower`).
     private func suggestStepDown() {
+        auto.downloaded = host?.downloadedQuality
         guard let host,
               let lower = auto.lower(than: quality, choices: host.qualityChoices, fileBitrate: host.fileBitrate,
-                                     speed: host.player?.networkSpeed.flatMap { $0 > 0 ? $0 : nil }) else { return }
+                                     speed: connectionSpeed.flatMap { $0 > 0 ? $0 : nil }) else { return }
         suggestedQuality = lower
         Self.logger.info("Repeated stalls: offering \(lower.id, privacy: .public) kbps")
     }
@@ -389,11 +406,13 @@ final class QualitySwitcher {
     func autoQualityTick() {
         guard isAuto, let host, let player = host.player, pending == nil, preparing == nil, switchTask == nil,
               now() - lastSeekAt >= Self.seekGrace else { return }
+        let buffered = playsDownload ? .infinity : player.bufferedAhead
         let sample = AutoQuality.Sample(time: now(), isPlaying: player.state == .playing,
-                                        bufferedAhead: player.bufferedAhead, networkSpeed: player.networkSpeed)
+                                        bufferedAhead: buffered, networkSpeed: connectionSpeed)
+        auto.downloaded = host.downloadedQuality
         guard case let .switchTo(target, urgent) = auto.decide(sample, current: quality, choices: autoChoices,
                                                                 fileBitrate: host.fileBitrate) else { return }
-        let buffer = player.bufferedAhead ?? 0
+        let buffer = buffered ?? 0
         Self.logger.info("Auto quality: \(self.quality.id, privacy: .public) → \(target.id, privacy: .public) (buffer \(Int(buffer.isFinite ? buffer : 999)) s)")
         if urgent || buffer < Self.minimumSeamlessLead + Self.seamlessMargin {
             begin { [weak self] in try await self?.switchNow(to: target) }
@@ -459,7 +478,7 @@ final class QualitySwitcher {
                     if isCurrent() { self.standbyPlayer = player }
                 }
                 standby = opened
-                self.openTimes.record((ContinuousClock.now - started) / .seconds(1), for: quality)
+                self.openTimes.record((ContinuousClock.now - started) / .seconds(1), for: self.timing(quality))
                 guard isCurrent(), self.standbyPlayer === opened.player, let current = host.player else {
                     throw CancellationError()
                 }

@@ -29,7 +29,10 @@ final class NetworkEstimates {
         monitor.pathUpdateHandler = { [weak self] path in
             let signature = Self.signature(of: path)
             let reachable = path.status == .satisfied
-            Task { @MainActor in self?.pathChanged(to: signature, reachable: reachable) }
+            let expensive = path.isExpensive, constrained = path.isConstrained
+            Task { @MainActor in
+                self?.pathChanged(to: signature, reachable: reachable, expensive: expensive, constrained: constrained)
+            }
         }
         monitor.start(queue: DispatchQueue(label: "app.orpheum.network-path"))
         self.monitor = monitor
@@ -54,13 +57,32 @@ final class NetworkEstimates {
     /// reading): whether any network is left.
     var onChange: (@MainActor (_ reachable: Bool) -> Void)?
 
+    /// The network is cellular or a personal hotspot (data may cost).
+    private(set) var isExpensive = false
+    /// Low Data Mode is on: nothing optional goes over the network.
+    private(set) var isConstrained = false
+
+    /// Others told of each change of network, like `onChange` (`ConnectionWatch`).
+    private var listeners: [UUID: @MainActor () -> Void] = [:]
+
+    func addListener(_ listener: @escaping @MainActor () -> Void) -> UUID {
+        let id = UUID()
+        listeners[id] = listener
+        return id
+    }
+
+    func removeListener(_ id: UUID) { listeners[id] = nil }
+
     /// Another network: every estimate is about the old one.
-    func pathChanged(to signature: String, reachable: Bool = true) {
+    func pathChanged(to signature: String, reachable: Bool = true, expensive: Bool = false, constrained: Bool = false) {
+        isExpensive = expensive
+        isConstrained = constrained
         defer { lastPath = signature }
         guard let lastPath, lastPath != signature else { return }
         Self.logger.info("Network changed; forgetting connection speeds")
         entries = [:]
         onChange?(reachable)
+        for listener in listeners.values { listener() }
     }
 
     nonisolated static func signature(of path: NWPath) -> String {

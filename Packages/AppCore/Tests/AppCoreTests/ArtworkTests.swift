@@ -50,7 +50,7 @@ import Testing
         return DownloadManager(store: try DownloadStore.inMemory(), files: DownloadFiles(folder: folder),
                                transport: FakeTransport(file: Data(repeating: 1, count: 100), autoServe: true),
                                network: FakeNetwork(), policy: policy,
-                               fetchArtwork: { url in
+                               fetchFile: { url in
                                    fetched.urls.withLock { $0.append(url) }
                                    return Data("image \(url.path)".utf8)
                                },

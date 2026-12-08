@@ -70,6 +70,18 @@ public struct StreamQuality: Sendable, Equatable, Hashable, Identifiable, Codabl
         guard let bitrate else { return ladder }
         return ladder.filter { $0.maxBitrate.map { $0 < bitrate } ?? true }
     }
+
+    /// The steps a title can play at. From the server (`canStream`): the original, and its
+    /// conversions below the file's bitrate when the server converts. A downloaded copy is its own
+    /// step and the lowest: nothing below it is offered, since it plays without the network and a
+    /// lower stream would only be worse. A downloaded original is the only step.
+    public static func playChoices(fileBitrate: Int?, serverConverts: Bool, canStream: Bool,
+                                   downloaded: StreamQuality?) -> [StreamQuality] {
+        let server = canStream ? (serverConverts ? choices(forFileBitrate: fileBitrate) : [.original]) : []
+        guard let downloaded else { return server.isEmpty ? [.original] : server }
+        guard let floor = downloaded.maxBitrate else { return [.original] }
+        return server.filter { ($0.maxBitrate ?? .max) > floor } + [downloaded]
+    }
 }
 
 /// What to convert, for `MediaServerBackend.transcodedSource`.

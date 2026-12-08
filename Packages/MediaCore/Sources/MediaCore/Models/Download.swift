@@ -10,6 +10,16 @@ public enum DownloadQuality: Sendable, Hashable, Codable {
 
     public var isOriginal: Bool { self == .original }
 
+    /// The step of the video quality list this is (`.original` for the original); nil for music,
+    /// which has no quality list when it plays.
+    public var streamQuality: StreamQuality? {
+        switch self {
+        case .original: .original
+        case let .video(quality): quality
+        case .audio: nil
+        }
+    }
+
     /// Music's Space Saver: AAC at 256 kbps, which listeners can't tell from lossless.
     public static let spaceSaver = DownloadQuality.audio(bitrate: 256)
 
@@ -63,6 +73,25 @@ public struct ConversionRequest: Sendable, Equatable {
         self.versionIndex = versionIndex
         self.partIndex = partIndex
         self.quality = quality
+    }
+}
+
+/// A video downloaded to this device: one step of the title's quality list, played from the file
+/// instead of the server.
+public struct LocalCopy: Sendable, Equatable {
+    /// The step it was downloaded at (`.original`: the original file itself).
+    public let quality: StreamQuality
+    /// The file on disk, described as it is (a converted copy's own container, codecs and streams).
+    public let version: MediaVersion
+    public let file: URL
+    /// The server part it is a copy of, so it is used only for that version of the title.
+    public let originalPartID: String
+
+    public init(quality: StreamQuality, version: MediaVersion, file: URL, originalPartID: String) {
+        self.quality = quality
+        self.version = version
+        self.file = file
+        self.originalPartID = originalPartID
     }
 }
 

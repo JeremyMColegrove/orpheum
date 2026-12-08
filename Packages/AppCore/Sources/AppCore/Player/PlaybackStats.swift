@@ -15,8 +15,14 @@ enum PlaybackStats {
         for failure in session.engineFailures {
             add("Fallback", "\(engineName(failure.engine)) couldn't open the file: \(failure.error)")
         }
-        add("Playback", (session.quality.isOriginal ? "Direct Play"
-            : "Converted by the server (\(PlayerModel.qualityTitle(session.quality)))") + (session.isAutoQuality ? " · Auto" : ""))
+        let source = if session.quality == session.downloadedQuality {
+            "Downloaded copy (\(PlayerModel.qualityTitle(session.quality)))"
+        } else if session.quality.isOriginal {
+            "Direct Play"
+        } else {
+            "Converted by the server (\(PlayerModel.qualityTitle(session.quality)))"
+        }
+        add("Playback", source + (session.isAutoQuality ? " · Auto" : ""))
         if session.standbyPlayer != nil { add("Auto Quality", "preparing a switch") }
         add("Last Switch", session.lastQualityHandover)
         add("Connection", connection.map { kind -> String in

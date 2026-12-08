@@ -45,7 +45,7 @@ extension DownloadManager {
             wanted.append((source, file))
         }
         guard !wanted.isEmpty else { return }
-        let files = files, fetch = fetchArtwork
+        let files = files, fetch = fetchFile
         Task { [weak self] in
             for (source, file) in wanted {
                 if let data = await fetch(source) {
@@ -76,7 +76,7 @@ extension DownloadManager {
     }
 
     /// The live fetch: no HTTP cache, as the URL holds a credential.
-    nonisolated static let fetchArtwork: @Sendable (URL) async -> Data? = { url in
+    nonisolated static let fetchFile: @Sendable (URL) async -> Data? = { url in
         guard let (data, response) = try? await artworkSession.data(from: url),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
         return data

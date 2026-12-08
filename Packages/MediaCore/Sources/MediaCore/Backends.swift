@@ -73,6 +73,10 @@ public protocol MediaServerBackend: Sendable {
     func convertedSource(_ id: String) async throws -> PlaybackSource
     /// Stops a conversion, or deletes its file from the server (best effort).
     func removeConversion(_ id: String) async
+    /// The title's copy on this device, when it was downloaded (a quality step played from the file).
+    func localCopy(of id: ItemID) -> LocalCopy?
+    /// The server can be streamed from now; false when only downloads can play.
+    var canStream: Bool { get }
     func reportProgress(_ progress: PlaybackProgress) async throws
     func markWatched(_ id: ItemID, watched: Bool) async throws
     /// The scrubber pictures for `part`, when `part.hasPreviewThumbnails`; nil when there are none.
@@ -135,6 +139,8 @@ public extension MediaServerBackend {
     func convertedMedia(_ id: String) async throws -> MediaVersion { throw MediaError.unsupported }
     func convertedSource(_ id: String) async throws -> PlaybackSource { throw MediaError.unsupported }
     func removeConversion(_ id: String) async {}
+    func localCopy(of id: ItemID) -> LocalCopy? { nil }
+    var canStream: Bool { true }
     func convertsVideo() async -> Bool? { nil }
     func stopTranscode(_ source: PlaybackSource) async {}
     var playlists: (any PlaylistBackend)? { nil }

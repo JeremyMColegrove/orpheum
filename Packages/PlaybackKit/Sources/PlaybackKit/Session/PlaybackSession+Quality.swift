@@ -6,12 +6,65 @@ import MediaCore
 import Observation
 import os
 
-// Choosing and opening the stream's quality: original or a server conversion.
+/// A file played as it is, planned from its own description: the server's original, or a copy
+/// downloaded to this device.
+struct DirectFile {
+    let part: MediaPart
+    let facts: MediaFacts
+    /// The downloaded copy's file; nil: the server's (`MediaServerBackend.playbackSource`).
+    let file: URL?
+}
+
+// Choosing and opening the stream's quality. Each step is only a choice of source: the server's
+// original, a server conversion, or the copy downloaded at that step. What plays it, and how
+// Auto moves between steps, is the same for all of them.
 extension PlaybackSession {
-    /// Original, then the conversions below the file's bitrate (only the original when the server
-    /// doesn't convert).
+    /// Original, then the conversions below the file's bitrate, ending at a downloaded copy's step
+    /// (`StreamQuality.playChoices`). Without the server, only the downloaded step.
     public var qualityChoices: [StreamQuality] {
-        serverConverts ? StreamQuality.choices(forFileBitrate: version?.bitrate) : [.original]
+        StreamQuality.playChoices(fileBitrate: version?.bitrate, serverConverts: serverConverts,
+                                  canStream: backend.canStream, downloaded: localCopy?.quality)
+    }
+
+    /// The step downloaded to this device, if any.
+    public var downloadedQuality: StreamQuality? { localCopy?.quality }
+
+    /// `quality` plays a file as it is (the original, or the downloaded copy), not a conversion.
+    func isDirect(_ quality: StreamQuality) -> Bool {
+        quality.isOriginal || quality == localCopy?.quality
+    }
+
+    /// The file `quality` plays directly; nil for a conversion. A downloaded original is the
+    /// server's part, which the backend serves from the device.
+    func directFile(for quality: StreamQuality) -> DirectFile? {
+        if let file = downloadedFile(quality) { return file }
+        guard quality.isOriginal, let part, let facts else { return nil }
+        return DirectFile(part: part, facts: facts, file: nil)
+    }
+
+    /// The downloaded copy, when `quality` is its step and it was converted (a file of its own).
+    func downloadedFile(_ quality: StreamQuality) -> DirectFile? {
+        guard let copy = localCopy, copy.quality == quality, !quality.isOriginal, let part = copy.version.parts.first else { return nil }
+        return DirectFile(part: part, facts: MediaFacts(version: copy.version, part: part), file: copy.file)
+    }
+
+    func source(for file: DirectFile) async throws -> PlaybackSource {
+        if let url = file.file { return PlaybackSource(url: url) }
+        return try await backend.playbackSource(for: file.part)
+    }
+
+    /// The current tracks, for `file`: those it has (a downloaded copy's streams are its own); the
+    /// rest from the preferences.
+    func selection(for file: DirectFile) -> TrackSelection {
+        let ids = Set(file.part.streams.map(\.id))
+        let audio = selectedAudio.flatMap { ids.contains($0.id) ? $0.id : nil }
+        let subtitle: TrackSelection.Subtitle
+        if let selected = selectedSubtitle {
+            subtitle = ids.contains(selected.id) ? .stream(selected.id) : .automatic
+        } else {
+            subtitle = .off
+        }
+        return TrackSelection(audio: audio, subtitle: subtitle)
     }
 
     /// Asks the backend, in the background, whether it converts at all.
@@ -172,7 +225,8 @@ extension PlaybackSession {
         currentTime = seeks.starting ?? candidate.currentTime   // a seek during the opening shows its target
         duration = candidate.duration ?? duration
         self.subtitle = nil
-        // The server burns in any subtitle, and converts any audio track.
+        // The server burns in any subtitle, and converts any audio track (the original's).
+        audioStreams = part.streams.filter { $0.kind == .audio }
         subtitleStreams = part.streams.filter { $0.kind == .subtitle }
         selectedAudio = audio ?? selectedAudio
         selectedSubtitle = subtitle

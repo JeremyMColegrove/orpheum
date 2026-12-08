@@ -52,6 +52,10 @@ public struct AutoQuality: Sendable, Equatable {
     /// No step up this soon after any switch.
     public var settle: TimeInterval = 10
 
+    /// The step downloaded to this device: it needs no connection, so it is the floor Auto falls
+    /// back to and never steps down from.
+    public var downloaded: StreamQuality?
+
     private var draining = 0
     private var fastSince: TimeInterval?
     private var lastSwitch: TimeInterval = -.infinity
@@ -62,13 +66,13 @@ public struct AutoQuality: Sendable, Equatable {
     /// highest choice needing at most `startShare` of it, else the lowest (0: too slow to measure).
     /// Without an estimate, the first choice.
     public static func startQuality(estimate: Double?, choices: [StreamQuality], fileBitrate: Int?,
-                                    startShare: Double = 0.75) -> StreamQuality {
+                                    downloaded: StreamQuality? = nil, startShare: Double = 0.75) -> StreamQuality {
         guard let first = choices.first else { return .original }
         guard let estimate else { return first }
         // Too slow to measure at all: the lowest.
         guard estimate > 0 else { return choices.last ?? first }
         let fits = { (quality: StreamQuality) in
-            (needed(quality, fileBitrate: fileBitrate) ?? .infinity) <= estimate * startShare
+            (needed(quality, fileBitrate: fileBitrate, downloaded: downloaded) ?? .infinity) <= estimate * startShare
         }
         return choices.first { quality in
             // An original of unknown bitrate: start on it when the connection carries the best
@@ -80,14 +84,15 @@ public struct AutoQuality: Sendable, Equatable {
         } ?? choices.last ?? first
     }
 
-    /// What the current stream needs, in bits per second.
-    static func needed(_ quality: StreamQuality, fileBitrate: Int?) -> Double? {
-        (quality.maxBitrate ?? fileBitrate).map { Double($0) * 1000 }
+    /// What the current stream needs, in bits per second: nothing for the downloaded step.
+    static func needed(_ quality: StreamQuality, fileBitrate: Int?, downloaded: StreamQuality? = nil) -> Double? {
+        if quality == downloaded { return 0 }
+        return (quality.maxBitrate ?? fileBitrate).map { Double($0) * 1000 }
     }
 
     public mutating func decide(_ sample: Sample, current: StreamQuality, choices: [StreamQuality], fileBitrate: Int?) -> Decision {
         guard sample.isPlaying, let speed = sample.networkSpeed, speed > 0,
-              let needed = Self.needed(current, fileBitrate: fileBitrate) else {
+              let needed = Self.needed(current, fileBitrate: fileBitrate, downloaded: downloaded) else {
             draining = 0
             fastSince = nil
             return .stay
@@ -147,7 +152,7 @@ public struct AutoQuality: Sendable, Equatable {
         let below = choices.drop { $0 != current }.dropFirst()
         guard let next = below.first else { return nil }
         guard let speed else { return next }
-        return below.first { (Self.needed($0, fileBitrate: fileBitrate) ?? .infinity) <= speed * fitShare } ?? below.last
+        return below.first { (Self.needed($0, fileBitrate: fileBitrate, downloaded: downloaded) ?? .infinity) <= speed * fitShare } ?? below.last
     }
 
     /// The best stream above `current` whose need, with `upMargin` to spare, the speed covers.
@@ -155,7 +160,7 @@ public struct AutoQuality: Sendable, Equatable {
         guard let index = choices.firstIndex(of: current) else { return nil }
         // Choices run from the best down: the first that fits is the best that fits.
         return choices[..<index].first { quality in
-            Self.needed(quality, fileBitrate: fileBitrate).map { $0 * upMargin <= speed } ?? false
+            Self.needed(quality, fileBitrate: fileBitrate, downloaded: downloaded).map { $0 * upMargin <= speed } ?? false
         }
     }
 }

@@ -12,13 +12,16 @@ extension PlaybackSession {
     /// track and reopens the file in the engine the new plan picks, at the same position.
     public func selectAudio(_ stream: MediaStream) async throws {
         await switcher.settle()
-        guard let player, let engine, let facts else { return }
+        guard let player, let engine else { return }
         switcher.cancelPending()
-        if !quality.isOriginal {
+        guard let file = directFile(for: quality) else {
+            guard !isDirect(quality) else { return }
             try await reopenInPlace(audio: stream, subtitle: selectedSubtitle)
             rememberChoice()
             return
         }
+        // The file playing: the original, or a downloaded copy with tracks of its own.
+        let facts = file.facts
         let selection = TrackSelection(audio: stream.id, subtitle: selectedSubtitle.map { .stream($0.id) } ?? .off)
         if PlaybackPlanner.engine(engine, plays: stream.id, in: facts) {
             // The same engine, so the plan for it alone: its audio part now describes this track.
@@ -34,7 +37,7 @@ extension PlaybackSession {
         } else {
             Self.logger.info("Audio \(stream.codec ?? "?", privacy: .public) can't play in \(engine.rawValue, privacy: .public); reopening")
             let plan = PlaybackPlanner.plan(facts, environment: plannerEnvironment, preferences: plannerPreferences, choice: selection)
-            try await open(plan, at: player.currentTime, selection: selection, subtitleOffset: player.subtitleOffset)
+            try await open(plan, at: player.currentTime, selection: selection, subtitleOffset: player.subtitleOffset, file: file)
             await outputRate?.settled()
             self.player?.play()
         }
@@ -46,7 +49,7 @@ extension PlaybackSession {
         await switcher.settle()
         guard let player else { return }
         switcher.cancelPending()
-        if !quality.isOriginal {
+        if !isDirect(quality) {
             try await reopenInPlace(audio: selectedAudio, subtitle: stream)
             rememberChoice()
             return

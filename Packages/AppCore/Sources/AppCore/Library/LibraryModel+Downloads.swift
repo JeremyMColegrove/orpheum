@@ -57,10 +57,20 @@ extension LibraryModel {
         var copies = LocalCopies()
         for record in downloads.completed where record.itemID.serverID == serverID {
             guard let part = record.part, let file = downloads.localFile(forPart: part, serverID: serverID) else { continue }
-            copies.files[part.id] = file
             copies.details[record.itemID] = record.detail
+            copies.subtitles.merge(downloads.subtitleFiles(of: record)) { kept, _ in kept }
+            if record.item.type != .track, let quality = record.quality.streamQuality, let version = record.detail.item.media.first {
+                copies.videos[record.itemID] = LocalCopy(quality: quality, version: version, file: file, originalPartID: part.id)
+            }
+            // An original is the server's file itself; music has no quality list.
+            if record.quality.isOriginal || record.item.type == .track { copies.files[part.id] = file }
         }
         return copies
+    }
+
+    /// The quality `item` (a movie, episode or song) is downloaded at; nil when it isn't.
+    public func downloadedQuality(of item: ItemID) -> DownloadQuality? {
+        downloads?.records.last { $0.itemID == item && $0.status == .completed }?.quality
     }
 
     /// `item` is downloaded (a movie, episode or song).

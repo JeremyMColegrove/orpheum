@@ -266,10 +266,15 @@ The server converts the whole file first; the finished file is then a plain down
   `maxVideoBitrate=2000&videoResolution=1280x720` gave **720×404** at 1.5 Mbps: Plex picks a
   lower resolution than asked for at low bitrates. With `audioCodec=aac,ac3,eac3` listed the
   audio became AAC stereo (as with streaming, AAC wins whenever it is listed).
+- **Subtitles for keeping:** a sidecar's `key` (`/library/streams/{id}`) returns the file itself
+  (SRT text, the same with or without `format=srt`). An **embedded** subtitle stream (no `key`)
+  answers **501** at `/library/streams/{id}`, with or without `format=srt`: the server doesn't
+  hand embedded tracks out on their own.
 
 ### Not verified
 - How long an `available` file stays on the server, and the `expired` status said to follow.
 - Downloads by Home users and friends: `allowSync` on a shared server, and whether a non-Plex
   Pass owner's server allows them. Only the owner's account was available.
-- `audioStreamID`/`subtitleStreamID` in the add query (no multi-track test file), and whether
+- `audioStreamID`/`subtitleStreamID` in the add query (not needed: conversions keep the default
+  audio and burn in nothing), and whether
   `audioCodec=eac3` alone keeps 5.1 in a download as it does for streaming.

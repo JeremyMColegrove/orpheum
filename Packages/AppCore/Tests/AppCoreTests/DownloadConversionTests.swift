@@ -198,6 +198,38 @@ import Testing
         #expect(status(manager, alien) == .failed(DownloadFailure(code: "DL-RETRY", message: "Couldn't download this after several tries.")))
     }
 
+    /// One copy per title: another quality replaces it once complete; the old one plays until then.
+    @Test func anotherQualityReplacesTheCopyOnceComplete() async throws {
+        let manager = try manager(FakeTransport(file: file, autoServe: true))
+        await manager.start()
+        manager.download([alien], quality: .original)
+        #expect(await eventually { status(manager, alien) == .completed })
+        let original = try #require(manager.localFile(for: alien.id))
+
+        manager.download([alien], quality: .original)
+        #expect(manager.records.count == 1, "already downloaded at that quality")
+
+        manager.download([alien], quality: Self.hd)
+        #expect(await eventually { status(manager, alien) == .converting(progress: 0) })
+        #expect(manager.localFile(for: alien.id) == original, "the old copy plays meanwhile")
+        server.setConversion("c1", .ready)
+        #expect(await eventually { manager.records.filter { $0.status == .completed }.count == 1 && status(manager, alien) == .completed })
+        #expect(manager.record(for: alien.id)?.quality == Self.hd)
+        #expect(manager.localFile(for: alien.id) != original)
+        #expect(manager.records.first?.status == .removed)
+    }
+
+    @Test func anotherQualityStopsADownloadUnderWay() async throws {
+        let manager = try manager(FakeTransport(file: file))
+        await manager.start()
+        manager.download([alien], quality: Self.hd)
+        #expect(await eventually { manager.record(for: alien.id)?.conversionID == "c1" })
+        manager.download([alien], quality: .original)
+        #expect(manager.records.first?.status == .removed)
+        #expect(manager.record(for: alien.id)?.quality == .original)
+        #expect(await eventually { server.state.withLock { $0.removedConversions } == ["c1"] })
+    }
+
     @Test func removingAConvertingDownloadStopsTheConversion() async throws {
         let manager = try manager(FakeTransport(file: file))
         await manager.start()

@@ -107,7 +107,9 @@ final class FakeLibraryServer: MediaServerBackend, @unchecked Sendable {
     func playbackSource(for part: MediaPart) async throws -> PlaybackSource {
         PlaybackSource(url: URL(string: "https://\(serverID).test\(part.key)")!)
     }
-    func subtitleURL(for stream: MediaStream) -> URL? { nil }
+    func subtitleURL(for stream: MediaStream) -> URL? {
+        stream.key.flatMap { URL(string: "https://\(serverID).test\($0)") }
+    }
     func downloadSource(for part: MediaPart) async throws -> PlaybackSource {
         PlaybackSource(url: URL(string: "https://\(serverID).test/download\(part.key)")!, headers: ["X-Token": "t"])
     }
@@ -190,7 +192,7 @@ extension PlaybackFactory {
         }, measureSpeed: { _ in
             if speedDelay > .zero { try? await Task.sleep(for: speedDelay) }
             return speed
-        }, watchesNetwork: false, makeMusicOutput: {
+        }, probeSpeed: nil, watchesNetwork: false, makeMusicOutput: {
             let output = FakeMusicOutput()
             music.all.append(output)
             return output

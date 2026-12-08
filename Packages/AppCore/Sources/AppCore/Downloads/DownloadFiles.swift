@@ -7,7 +7,7 @@ import Foundation
 /// Layout: `<folder>/<id>.<ext>` finished, `<folder>/Partial/<id>` in progress,
 /// `<folder>/Staging/` pieces handed over by the transport, `<folder>/Artwork/` the pictures the
 /// downloaded titles show offline (one file per image, shared by every title that shows it),
-/// `<folder>/downloads.sqlite` the list.
+/// `<folder>/Subtitles/<id>/` a download's sidecar subtitles, `<folder>/downloads.sqlite` the list.
 actor DownloadFiles {
     let folder: URL
     private let fileManager = FileManager.default
@@ -54,6 +54,31 @@ actor DownloadFiles {
         where !names.contains(url.lastPathComponent) {
             try? fileManager.removeItem(at: url)
         }
+    }
+
+    nonisolated var subtitleFolder: URL { folder.appendingPathComponent("Subtitles", isDirectory: true) }
+
+    /// The file for one of a download's sidecar subtitles. Stream IDs and formats come from the
+    /// server: only letters and digits are kept, so neither can leave the folder.
+    nonisolated func subtitleURL(_ id: String, stream: String, format: String) -> URL {
+        let clean = { (text: String) in String(text.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII }) }
+        let name = clean(stream).isEmpty ? "subtitle" : clean(stream)
+        let ext = clean(format.lowercased()).isEmpty ? "srt" : clean(format.lowercased())
+        return subtitleFolder.appendingPathComponent(id, isDirectory: true).appendingPathComponent("\(name).\(ext)")
+    }
+
+    /// Saves a subtitle, kept out of device backups (it can be downloaded again).
+    func saveSubtitle(_ data: Data, to url: URL) throws {
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        var destination = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try destination.setResourceValues(values)
+    }
+
+    func removeSubtitles(_ id: String) {
+        try? fileManager.removeItem(at: subtitleFolder.appendingPathComponent(id, isDirectory: true))
     }
 
     /// Bytes in the download's partial file (0 when there is none).
@@ -116,6 +141,7 @@ actor DownloadFiles {
     func delete(_ id: String, fileName: String?) {
         try? fileManager.removeItem(at: partialURL(id))
         if let fileName { try? fileManager.removeItem(at: fileURL(fileName)) }
+        removeSubtitles(id)
     }
 
     /// Deletes files that no download names (left by a crash, or a record that was cleared), and
@@ -131,6 +157,10 @@ actor DownloadFiles {
         for url in (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? [] {
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             guard !isDirectory, !url.lastPathComponent.hasPrefix("downloads.sqlite"), !isKnown(url) else { continue }
+            try? fileManager.removeItem(at: url)
+        }
+        for url in (try? fileManager.contentsOfDirectory(at: subtitleFolder, includingPropertiesForKeys: nil)) ?? []
+        where !ids.contains(url.lastPathComponent) {
             try? fileManager.removeItem(at: url)
         }
     }
