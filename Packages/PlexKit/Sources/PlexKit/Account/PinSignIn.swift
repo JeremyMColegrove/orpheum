@@ -45,8 +45,21 @@ struct PinSignIn: Sendable {
                 }
             }
             if let token = pin.authToken {
-                return AccountSession(account: try await api.user(token: token).account, token: token)
+                return AccountSession(account: try await account(token: token), token: token)
             }
         }
+    }
+
+    /// The code is used up once linked: a brief network loss here would otherwise send the user
+    /// back to plex.tv/link with a new one.
+    private func account(token: String, retries: Int = 2) async throws -> Account {
+        for _ in 0..<retries {
+            do {
+                return try await api.user(token: token).account
+            } catch let error as MediaError where error.isConnectivity {
+                try await Task.sleep(for: pollInterval)
+            }
+        }
+        return try await api.user(token: token).account
     }
 }

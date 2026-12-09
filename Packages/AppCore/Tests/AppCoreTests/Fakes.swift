@@ -17,6 +17,9 @@ final class FakeAccountProvider: AccountProvider, @unchecked Sendable {
     let serverList = Mutex<Result<[MediaServer], MediaError>>(.success([]))
     let backends = Mutex<[String: any MediaServerBackend]>([:])
     let connectCount = Mutex(0)
+    /// How many of the next server listings, and connects, fail with a timeout first.
+    let listingFailures = Mutex(0)
+    let connectFailures = Mutex(0)
     private let gate: AsyncStream<Void>?
     private let gateContinuation: AsyncStream<Void>.Continuation?
 
@@ -52,11 +55,17 @@ final class FakeAccountProvider: AccountProvider, @unchecked Sendable {
     }
 
     func servers(for session: AccountSession) async throws -> [MediaServer] {
-        try serverList.withLock { $0 }.get()
+        if listingFailures.withLock({ count in defer { count = max(0, count - 1) }; return count > 0 }) {
+            throw MediaError.timedOut
+        }
+        return try serverList.withLock { $0 }.get()
     }
 
     func connect(to server: MediaServer, session: AccountSession) async throws -> any MediaServerBackend {
         connectCount.withLock { $0 += 1 }
+        if connectFailures.withLock({ count in defer { count = max(0, count - 1) }; return count > 0 }) {
+            throw MediaError.timedOut
+        }
         guard let backend = backends.withLock({ $0[server.id] }) else { throw MediaError.serverUnreachable }
         return backend
     }
@@ -101,6 +110,8 @@ extension LibraryModel {
         let library = LibraryModel(session: AccountSession(account: .sample, token: "t"), provider: provider,
                                    store: try LibraryStore.inMemory(), settings: settings ?? AppSettings(store: InMemorySettingsStore()),
                                    playback: .fake(players, speed: speed, speedDelay: speedDelay, music: music))
+        // A failure shows at once; tests of the retries set their own delays.
+        library.networkRetryDelays = []
         return (library, provider)
     }
 }

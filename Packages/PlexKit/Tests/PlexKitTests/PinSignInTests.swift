@@ -88,6 +88,24 @@ import Testing
         #expect(events.count == 2)
     }
 
+    @Test func briefNetworkLossAfterLinkingStillSignsIn() async throws {
+        let userReplies = Mutex<[StubURLProtocol.Reply]>([.failure(.timedOut),
+                                                          .json(status: 200, body: PlexFixtures.userBody)])
+        let server = StubServer { request in
+            switch (request.httpMethod, request.url?.path) {
+            case ("POST", "/api/v2/pins"):
+                return .json(status: 201, body: PlexFixtures.pinBody(code: "WXYZ"))
+            case ("GET", "/api/v2/user"):
+                return userReplies.withLock { $0.removeFirst() }
+            default:
+                return .json(status: 200, body: PlexFixtures.pinBody(code: "WXYZ", token: "t"))
+            }
+        }
+        let events = try await Self.collect(Self.signIn(server))
+        guard case let .signedIn(session) = events.last else { Issue.record("unexpected events: \(events)"); return }
+        #expect(session.token == "t")
+    }
+
     @Test func failureToCreateCodeEndsWithError() async {
         let server = StubServer { _ in .failure(.notConnectedToInternet) }
         await #expect(throws: MediaError.offline) { try await Self.collect(Self.signIn(server)) }

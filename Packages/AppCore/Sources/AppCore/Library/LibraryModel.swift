@@ -113,6 +113,11 @@ public final class LibraryModel {
     /// How long the network must stay put before servers are checked again: one change arrives
     /// as several path updates (Wi-Fi going, cellular coming, a VPN reconnecting).
     var networkSettleDelay: Duration = .seconds(1)
+    /// Waits before asking again after a network failure (server list or a connection), one per
+    /// retry. The first attempts after sign-in or launch often fail and then succeed a moment
+    /// later: the Local Network permission prompt is still up, DNS for the server's address is
+    /// cold, or the server is waking from sleep.
+    var networkRetryDelays: [Duration] = [.seconds(1), .seconds(3)]
     private var networkCheck: Task<Void, Never>?
     /// Called when the account's sign-in is rejected (the app signs out).
     var onUnauthorized: @MainActor () -> Void = {}
@@ -122,7 +127,7 @@ public final class LibraryModel {
     /// Full details (versions with their streams) fetched lately, by title pages and plays: a play
     /// asks the TV for the video's mode from these at once, before its own request returns.
     @ObservationIgnored private var recentDetails: [ItemID: MediaItemDetail] = [:]
-    static let logger = Logger(subsystem: AppLog.subsystem, category: "AppCore.Library")
+    nonisolated static let logger = Logger(subsystem: AppLog.subsystem, category: "AppCore.Library")
 
     init(session: AccountSession, provider: any AccountProvider, store: LibraryStore, settings: AppSettings,
          playback: PlaybackFactory, syncPolicy: SyncCoordinator.Policy = .init(),
@@ -198,7 +203,12 @@ public final class LibraryModel {
     public func refreshServers() async {
         let list: [MediaServer]
         do {
-            list = try await provider.servers(for: session)
+            let provider = provider, session = session
+            list = try await Self.retryingNetworkFailures(delays: networkRetryDelays) {
+                try await provider.servers(for: session)
+            }
+        } catch is CancellationError {
+            return
         } catch MediaError.unauthorized {
             onUnauthorized()
             return
@@ -494,8 +504,11 @@ public final class LibraryModel {
     private func connect(_ server: MediaServer, quietly: Bool = false) -> Task<any MediaServerBackend, Error> {
         if let task = connecting[server.id] { return task }
         if !quietly { setStatus(.connecting, for: server.id) }
-        let provider = provider, session = session
-        let task = Task { try await provider.connect(to: server, session: session) }
+        let provider = provider, session = session, delays = networkRetryDelays
+        // The server keeps its status ("Connecting…" on setup) through the retries.
+        let task = Task {
+            try await Self.retryingNetworkFailures(delays: delays) { try await provider.connect(to: server, session: session) }
+        }
         connecting[server.id] = task
         Task {
             do {
@@ -520,7 +533,24 @@ public final class LibraryModel {
         return task
     }
 
-    static func problem(for error: Error) -> ConnectionProblem {
+    /// Runs `operation`, and again after each delay while it fails for want of a network answer.
+    /// Anything else (a refused sign-in, remote streaming not allowed) fails at once.
+    nonisolated static func retryingNetworkFailures<T: Sendable>(
+        delays: [Duration], _ operation: @Sendable () async throws -> T
+    ) async throws -> T {
+        for delay in delays {
+            do {
+                return try await operation()
+            } catch {
+                guard problem(for: error) == .unreachable else { throw error }
+                logger.info("Network failure, trying again: \(String(describing: error), privacy: .public)")
+                try await Task.sleep(for: delay)
+            }
+        }
+        return try await operation()
+    }
+
+    nonisolated static func problem(for error: Error) -> ConnectionProblem {
         if error is URLError { return .unreachable }
         guard let error = error as? MediaError else { return .other }
         if error == .remoteStreamingNotAllowed { return .remoteStreamingNotAllowed }

@@ -69,6 +69,12 @@ Dependency direction is enforced by the manifests; the rest by `scripts/lint-bou
   machine identifier to match. A working local one wins at once; otherwise the lowest-latency
   remote (others get 300 ms more after the first answer), relay last. Not remembered between
   launches: it would save almost nothing.
+- **Network failures are retried before a server shows as unavailable:** the server list and each
+  connection are tried again after 1 s and 3 s (`LibraryModel.networkRetryDelays`), while the
+  server stays "Connecting…". The first attempts after sign-in often fail for a moment (Local
+  Network prompt still up, cold DNS for `*.plex.direct`, a server waking). Other failures (refused
+  sign-in, remote streaming not allowed) show at once. After a link code is used, the account
+  lookup is retried too: the code can't be used again.
 - **No plain HTTP unless the user allows it** (Settings, read at launch). `/identity` is
   unauthenticated, so a LAN impostor could otherwise receive the token.
 - **Shared servers use their own `accessToken`** from resources.
